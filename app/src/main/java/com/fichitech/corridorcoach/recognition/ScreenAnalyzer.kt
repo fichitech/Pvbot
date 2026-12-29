@@ -50,17 +50,23 @@ object ScreenAnalyzer {
             val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
             return r > 105 && g > 45 && r > g * 1.14 && g > b * 1.12
         }
-        // Pawn identity is read from the miniature character models themselves,
-        // not from the turquoise/gold ground glow used by the game UI.
-        fun pawnYellow(c: Int): Boolean {
-            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
-            return r > 175 && g > 125 && b < 105 && r > g * 1.12 && g > b * 1.35
-        }
-        fun pawnWhite(c: Int): Boolean {
+        // Character identity is read from the sprite, never from the colored ground halo.
+        // In the supplied board screenshot the opponent has a light face/light hat,
+        // while the user has a warm brown face and a dark hat.
+        fun lightFace(c: Int): Boolean {
             val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
             val brightest = max(r, max(g, b))
             val darkest = min(r, min(g, b))
-            return darkest > 190 && brightest - darkest < 42
+            return darkest > 150 && brightest - darkest < 62
+        }
+        fun brownFace(c: Int): Boolean {
+            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+            return r in 85..220 && g in 45..175 && b < 145 &&
+                r > g * 1.14 && g > b * 1.10 && r - g > 16
+        }
+        fun darkHat(c: Int): Boolean {
+            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+            return max(r, max(g, b)) < 100
         }
         // Keep teal available only for turn-panel recognition; it is no longer
         // used to identify either pawn.
@@ -122,33 +128,41 @@ object ScreenAnalyzer {
         val myMarkers = mutableListOf<Marker>()
         val opponentMarkers = mutableListOf<Marker>()
         for (row in 0..8) for (col in 0..8) {
-            var yellowModelPixels = 0
-            var whiteModelPixels = 0
-            // Sample the upper/central body of the pawn sprite. The lower edge
-            // of the cell is deliberately excluded so ground halos cannot win.
-            val radiusX = max(5, (cellWidth * 0.19f).toInt())
-            val radiusY = max(5, (cellHeight * 0.19f).toInt())
-            val modelCenterY = centersY[row] - (cellHeight * 0.08f).toInt()
-            for (dy in -6..6) for (dx in -6..6) {
-                val x = centersX[col] + dx * radiusX / 6
-                val y = modelCenterY + dy * radiusY / 6
+            var lightFacePixels = 0
+            var brownFacePixels = 0
+            var darkHatPixels = 0
+            // Tight sprite window: above the pawn's ground contact point and
+            // centered in its cell. The lower halo area is intentionally omitted.
+            val radiusX = max(5, (cellWidth * 0.17f).toInt())
+            val modelTop = centersY[row] - (cellHeight * 0.30f).toInt()
+            val modelBottom = centersY[row] + (cellHeight * 0.08f).toInt()
+            val sampleCols = 17
+            val sampleRows = 21
+            for (iy in 0 until sampleRows) for (ix in 0 until sampleCols) {
+                val x = centersX[col] - radiusX + (2 * radiusX * ix / (sampleCols - 1))
+                val y = modelTop + ((modelBottom - modelTop) * iy / (sampleRows - 1))
                 val c = rgb(x, y)
-                if (pawnYellow(c)) yellowModelPixels++
-                if (pawnWhite(c)) whiteModelPixels++
+                val relativeY = (y - centersY[row]) / cellHeight
+                if (relativeY >= -0.10f && relativeY <= 0.08f && lightFace(c)) lightFacePixels++
+                if (relativeY >= -0.10f && relativeY <= 0.08f && brownFace(c)) brownFacePixels++
+                if (relativeY < -0.10f && darkHat(c)) darkHatPixels++
             }
-            // Yellow character model = user; white character model = opponent.
-            // Neither identity depends on the colored highlight beneath the pawn.
-            if (yellowModelPixels >= 10 && yellowModelPixels > whiteModelPixels * 1.35) {
-                myMarkers += Marker(Cell(row, col), yellowModelPixels)
+            // White/light face = opponent. Brown face + dark upper hat = user.
+            // A yellow hat alone cannot classify a pawn as the user.
+            val opponentScore = lightFacePixels * 2
+            val myScore = brownFacePixels * 2 + darkHatPixels
+            if (lightFacePixels >= 7 && lightFacePixels > brownFacePixels * 1.45f &&
+                opponentScore >= 18) {
+                opponentMarkers += Marker(Cell(row, col), opponentScore)
             }
-            if (whiteModelPixels >= 10 && whiteModelPixels > yellowModelPixels * 1.35) {
-                opponentMarkers += Marker(Cell(row, col), whiteModelPixels)
+            if (brownFacePixels >= 6 && darkHatPixels >= 3 &&
+                brownFacePixels > lightFacePixels * 1.15f && myScore >= 18) {
+                myMarkers += Marker(Cell(row, col), myScore)
             }
         }
 
-        // Never force a marker onto the board just because one cell happened
-        // to contain the highest score. Require a strong local color cluster
-        // and a clear lead over the next candidate; otherwise report it absent.
+        // Require one clearly dominant sprite candidate. If the image is
+        // ambiguous, show no marker rather than placing one on a random cell.
         fun keepStrongest(markers: MutableList<Marker>) {
             val ranked = markers.sortedByDescending { it.score }
             markers.clear()
@@ -231,7 +245,7 @@ object ScreenAnalyzer {
         }
 
         val confidence = min(96, 55 + min(greenBest, orangeBest) * 100 / max(1, width) / 2)
-        val details = "Сетка 9×9 локализована; стен: ${detectedWalls.size}; игрок (жёлтая модель): ${myMarkers.size}; соперник (белая модель): ${opponentMarkers.size}"
+        val details = "Сетка 9×9 локализована; стен: ${detectedWalls.size}; игрок (коричневая модель): ${myMarkers.size}; соперник (светлая модель): ${opponentMarkers.size}"
         return Result(true, confidence, details, myMarkers, opponentMarkers, detectedWalls, isMyTurn, left, top, right, bottom)
     }
 }
