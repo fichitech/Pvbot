@@ -102,6 +102,41 @@ object GameEngine {
         return a.row == b.row && a.col == b.col
     }
 
+    /**
+     * Shortest legal pawn route. Unlike the wall-only distance helper, this
+     * includes the opposing pawn and Quoridor's straight/side jump rules.
+     */
+    fun shortestPath(state: GameState, start: Cell, goalRow: Int, other: Cell): List<Cell> {
+        if (!inside(start) || !inside(other) || start == other) return emptyList()
+        val queue = ArrayDeque<Cell>()
+        val previous = HashMap<Cell, Cell?>()
+        queue.add(start)
+        previous[start] = null
+        var goal: Cell? = null
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            if (current.row == goalRow) { goal = current; break }
+            for (next in legalMoves(state, current, other)) {
+                if (next !in previous) {
+                    previous[next] = current
+                    queue.add(next)
+                }
+            }
+        }
+        var cursor = goal ?: return emptyList()
+        val path = mutableListOf<Cell>()
+        while (true) {
+            path += cursor
+            cursor = previous[cursor] ?: break
+        }
+        return path.asReversed()
+    }
+
+    fun raceDistance(state: GameState, start: Cell, goalRow: Int, other: Cell): Int {
+        val path = shortestPath(state, start, goalRow, other)
+        return if (path.isEmpty()) Int.MAX_VALUE else path.size - 1
+    }
+
     fun legalWall(state: GameState, wall: Wall): Boolean {
         if (wall.row !in 0..7 || wall.col !in 0..7) return false
         if (state.walls.any { overlaps(it, wall) }) return false
@@ -128,48 +163,44 @@ object GameEngine {
     }
 
     fun recommend(state: GameState): Recommendation {
-        val myDistance = distance(state, state.me, state.myGoalRow)
-        val opponentDistance = distance(state, state.opponent, state.opponentGoalRow)
-        val moves = legalMoves(state, state.me, state.opponent)
-        val bestMove = moves.minByOrNull { distance(state, it, state.myGoalRow) }
+        val myPath = shortestPath(state, state.me, state.myGoalRow, state.opponent)
+        val opponentPath = shortestPath(state, state.opponent, state.opponentGoalRow, state.me)
+        val myDistance = if (myPath.isEmpty()) Int.MAX_VALUE else myPath.size - 1
+        val opponentDistance = if (opponentPath.isEmpty()) Int.MAX_VALUE else opponentPath.size - 1
+        val bestMove = myPath.getOrNull(1)
 
-        data class Candidate(val wall: Wall, val immediateScore: Int, val after: GameState, val mine: Int, val theirs: Int)
-        val candidates = mutableListOf<Candidate>()
-        if (state.myWallsLeft > 0) {
+        // A wall costs our current turn. Score the change in the race margin,
+        // subtracting that tempo cost and our own added distance.
+        var bestWall: Wall? = null
+        var bestWallScore = Int.MIN_VALUE
+        if (state.myWallsLeft > 0 && myDistance != Int.MAX_VALUE && opponentDistance != Int.MAX_VALUE) {
             for (row in 0..7) for (col in 0..7) for (orientation in WallOrientation.values()) {
                 val wall = Wall(row, col, orientation)
                 if (!legalWall(state, wall)) continue
                 val after = state.copy(walls = state.walls + wall, myWallsLeft = state.myWallsLeft - 1)
-                val mine = distance(after, state.me, state.myGoalRow)
-                val theirs = distance(after, state.opponent, state.opponentGoalRow)
-                val score = (theirs - opponentDistance) * 4 - (mine - myDistance) * 5
-                candidates += Candidate(wall, score, after, mine, theirs)
+                val mine = raceDistance(after, after.me, after.myGoalRow, after.opponent)
+                val theirs = raceDistance(after, after.opponent, after.opponentGoalRow, after.me)
+                if (mine == Int.MAX_VALUE || theirs == Int.MAX_VALUE) continue
+                val myDelay = mine - myDistance
+                val opponentDelay = theirs - opponentDistance
+                val score = opponentDelay * 4 - myDelay * 5 - 2
+                if (score > bestWallScore) {
+                    bestWallScore = score
+                    bestWall = wall
+                }
             }
         }
 
-        // Examine likely wall choices more deeply: assume the rival uses their
-        // next wall to increase our route while keeping their own route open.
-        var bestWall: Wall? = null
-        var bestWallScore = Int.MIN_VALUE
-        val shortlist = candidates.sortedByDescending { it.immediateScore }.take(8)
-        for (candidate in shortlist) {
-            val replyPenalty = opponentReplyPenalty(candidate.after, candidate.mine, candidate.theirs)
-            val adjustedScore = candidate.immediateScore - replyPenalty
-            if (adjustedScore > bestWallScore) {
-                bestWallScore = adjustedScore
-                bestWall = candidate.wall
-            }
-        }
-
-        val shouldPlaceWall = bestWall != null && bestWallScore > 0 &&
-            (opponentDistance <= myDistance + 2 || bestWallScore >= 4)
+        // Do not spend a turn on a wall unless it improves the win race by
+        // a clear margin and doesn't make our own route materially worse.
+        val shouldPlaceWall = bestWall != null && bestWallScore >= 3 &&
+            opponentDistance <= myDistance + 3
         return if (shouldPlaceWall) {
             Recommendation(null, bestWall, myDistance, opponentDistance, bestWallScore,
-                "Поставь стену: проверен ответ соперника следующей стеной, твой путь остаётся открытым.")
+                "Стена улучшает гонку до финиша с учётом потери хода; оба маршрута остаются открыты.")
         } else {
-            Recommendation(bestMove, null, myDistance, opponentDistance, -(bestMove?.let {
-                distance(state, it, state.myGoalRow)
-            } ?: myDistance), "Иди по кратчайшему доступному маршруту; риск ответной стены учтён.")
+            Recommendation(bestMove, null, myDistance, opponentDistance, 0,
+                "Следующий ход по кратчайшему законному маршруту с учётом позиции соперника и прыжков.")
         }
     }
 }
