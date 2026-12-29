@@ -23,6 +23,19 @@ object ScreenAnalyzer {
         val boardBottom: Int = 0
     )
 
+    private data class StableBoardBounds(
+        val imageWidth: Int,
+        val imageHeight: Int,
+        val left: Int,
+        val top: Int,
+        val right: Int,
+        val bottom: Int
+    )
+    // The game board is fixed on screen during a capture session. Keep the
+    // last geometrically validated 9x9 bounds so a brief color/animation
+    // change in the goal strips does not make the board disappear.
+    @Volatile private var lastStableBounds: StableBoardBounds? = null
+
     fun analyze(image: Image): Result {
         val plane = image.planes.firstOrNull() ?: return Result(false, 0, "Нет изображения")
         val width = image.width
@@ -88,8 +101,17 @@ object ScreenAnalyzer {
             if (orangeCount > orangeBest) { orangeBest = orangeCount; orangeY = y }
         }
         val threshold = max(18, width / 65)
-        if (greenBest < threshold || orangeBest < threshold || greenY < 0 || orangeY <= greenY) {
-            return Result(false, 0, "Не удалось уверенно найти обе целевые полосы поля")
+        val currentStripsValid = greenBest >= threshold && orangeBest >= threshold &&
+            greenY >= 0 && orangeY > greenY
+        val cached = lastStableBounds?.takeIf {
+            it.imageWidth == width && it.imageHeight == height
+        }
+        if (!currentStripsValid && cached == null) {
+            return Result(false, 0, "Ожидаю подтверждения постоянных границ поля 9×9")
+        }
+        if (!currentStripsValid && cached != null) {
+            greenY = cached.top
+            orangeY = cached.bottom
         }
 
         fun horizontalBounds(centerY: Int, predicate: (Int) -> Boolean): Pair<Int, Int> {
@@ -103,13 +125,21 @@ object ScreenAnalyzer {
         }
         val gb = horizontalBounds(greenY) { green(it) }
         val ob = horizontalBounds(orangeY) { orange(it) }
-        val left = max(gb.first, ob.first)
-        val right = min(gb.second, ob.second)
-        if (right <= left || right - left < width / 3) {
-            return Result(false, 0, "Цветные полосы найдены, но границы поля не подтверждены")
+        var left = max(gb.first, ob.first)
+        var right = min(gb.second, ob.second)
+        var top = greenY
+        var bottom = orangeY
+        val currentBoundsValid = currentStripsValid && right > left &&
+            right - left >= width / 3 && bottom > top
+        if (!currentBoundsValid) {
+            if (cached == null) {
+                return Result(false, 0, "Границы поля ещё не откалиброваны")
+            }
+            left = cached.left
+            right = cached.right
+            top = cached.top
+            bottom = cached.bottom
         }
-        val top = greenY
-        val bottom = orangeY
         val cellWidth = (right - left).toFloat() / 9f
         // The colored goal bands run through the centers of rows 0 and 8,
         // so their distance contains EIGHT cell-to-cell intervals, not nine.
@@ -121,6 +151,9 @@ object ScreenAnalyzer {
         if (cellHeight < 12f || cellWidth < 12f || cellAspect !in 0.35f..2.8f) {
             val aspectText = String.format(java.util.Locale.US, "%.2f", cellAspect)
             return Result(false, 0, "Геометрия 9×9 не подтверждена: шаг X=${cellWidth.toInt()}px, Y=${cellHeight.toInt()}px, Y/X=$aspectText")
+        }
+        if (currentBoundsValid) {
+            lastStableBounds = StableBoardBounds(width, height, left, top, right, bottom)
         }
         val centersX = (0..8).map { (left + (it + 0.5f) * cellWidth).toInt() }
         val centersY = (0..8).map { (top + it * cellHeight).toInt() }
