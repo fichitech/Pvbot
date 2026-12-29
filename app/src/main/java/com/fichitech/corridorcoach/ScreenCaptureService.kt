@@ -125,8 +125,8 @@ class ScreenCaptureService:Service() {
                 me = result.myMarkers.single().cell,
                 opponent = result.opponentMarkers.single().cell,
                 walls = result.walls,
-                myWallsLeft = lastMyWallsLeft ?: 0,
-                opponentWallsLeft = lastOpponentWallsLeft ?: 0
+                myWallsLeft = lastMyWallsLeft ?: 10,
+                opponentWallsLeft = lastOpponentWallsLeft ?: 10
             )
             val recommendation = GameEngine.recommend(state)
             hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall)
