@@ -102,6 +102,25 @@ class GameEngineTest {
         assertEquals(opponentPath.size - 1, GameEngine.distance(state, state.opponent, state.opponentGoalRow, state.me))
     }
 
+    @Test fun shortestRouteDetoursAroundWallsOneOrthogonalCellAtATime() {
+        val state = GameState(
+            me = Cell(4, 4),
+            opponent = Cell(0, 0),
+            walls = setOf(Wall(3, 3, WallOrientation.HORIZONTAL))
+        )
+        val path = GameEngine.shortestPath(state, state.me, state.myGoalRow, state.opponent)
+        assertTrue(path.isNotEmpty())
+        assertEquals(0, path.last().row)
+        assertTrue("route must go around the two blocked vertical edges", path.any { it.col != 4 })
+        for ((a, b) in path.zipWithNext()) {
+            assertEquals(1, kotlin.math.abs(a.row - b.row) + kotlin.math.abs(a.col - b.col))
+            assertFalse(
+                a.col == b.col && a.col in 3..4 &&
+                    minOf(a.row, b.row) == 3
+            )
+        }
+    }
+
     @Test fun recommendationAlwaysHasAnAction() {
         val r = GameEngine.recommend(GameState())
         assertTrue(r.move != null || r.wall != null)
