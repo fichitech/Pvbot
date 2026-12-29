@@ -23,6 +23,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.util.concurrent.Executors
 
 class ScreenCaptureService:Service() {
     private var projection:MediaProjection?=null
@@ -37,6 +38,7 @@ class ScreenCaptureService:Service() {
     @Volatile private var lastOpponentWallsLeft:Int?=null
     @Volatile private var lastObservation:ScreenAnalyzer.Result?=null
     private val textRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val analysisExecutor=Executors.newSingleThreadExecutor()
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         lastMyWallsLeft=null; lastOpponentWallsLeft=null; lastObservation=null
@@ -101,6 +103,7 @@ class ScreenCaptureService:Service() {
     }
 
     private fun updateOverlay(result:ScreenAnalyzer.Result) {
+        analysisExecutor.execute {
         val message = if (!result.found) {
             "Corridor Coach · поиск поля 9×9…\n${result.details}"
         } else if (result.myMarkers.size != 1 || result.opponentMarkers.size != 1) {
@@ -126,7 +129,8 @@ class ScreenCaptureService:Service() {
                 action + "\n" + recommendation.reason
         }
         overlay?.post { overlay?.text = message }
+        }
     }
     private fun createChannel(){if(Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("capture","Screen analysis",NotificationManager.IMPORTANCE_LOW))}
-    override fun onDestroy(){display?.release();reader?.close();projection?.stop();textRecognizer.close();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
+    override fun onDestroy(){display?.release();reader?.close();projection?.stop();textRecognizer.close();analysisExecutor.shutdownNow();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
 }
