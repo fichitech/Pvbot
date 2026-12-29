@@ -234,15 +234,24 @@ object ScreenAnalyzer {
         }
 
         val detectedWalls = mutableSetOf<Wall>()
-        // A wall is accepted only when BOTH characteristic round nail heads
-        // and the wooden plank between them are visible. This rejects brown
-        // stone seams, decorative texture and transient UI/animation pixels.
+        // Positive/negative visual templates for the wooden wall sprite.
+        // Positive: warm orange-brown plank pixels with a clear red > green > blue
+        // separation. Negative: grey-blue stone and thin dark cracks are rejected
+        // by requiring a thick, continuous run across the complete two-cell span.
+        fun plankPixel(c: Int): Boolean {
+            val r = (c shr 16) and 255
+            val g = (c shr 8) and 255
+            val bl = c and 255
+            val chroma = max(r, max(g, bl)) - min(r, min(g, bl))
+            return r >= 125 && g >= 58 && bl <= 125 &&
+                r - g >= 24 && g - bl >= 12 && chroma >= 48
+        }
         fun nailHead(c: Int): Boolean {
             val r = (c shr 16) and 255
             val g = (c shr 8) and 255
-            val b = c and 255
-            return r in 145..255 && g in 75..210 && b in 0..125 &&
-                r > g * 1.08f && g > b * 1.22f && r - g > 22
+            val bl = c and 255
+            return r in 145..255 && g in 75..210 && bl in 0..125 &&
+                r > g * 1.08f && g > bl * 1.22f && r - g > 22
         }
         fun hasNail(cx: Int, cy: Int, horizontal: Boolean): Boolean {
             val along = max(2, ((if (horizontal) cellWidth else cellHeight) * 0.075f).toInt())
@@ -264,55 +273,71 @@ object ScreenAnalyzer {
             }
             return false
         }
-        val hBand = max(4, min(10, (cellHeight * 0.09f).toInt()))
-        val vBand = max(4, min(10, (cellWidth * 0.09f).toInt()))
-        val xStep = max(2, (cellWidth / 48f).toInt())
-        val yStep = max(2, (cellHeight / 48f).toInt())
+
+        data class PlankMatch(val coverage: Float, val longestRun: Float)
+        fun inspectPlank(start: Int, end: Int, center: Int, horizontal: Boolean): PlankMatch {
+            val span = if (horizontal) cellWidth else cellHeight
+            val band = max(4, min(10, (span * 0.09f).toInt()))
+            val step = max(2, (span / 48f).toInt())
+            val inset = (span * 0.13f).toInt()
+            var total = 0
+            var hits = 0
+            var run = 0
+            var longest = 0
+            val from = start + inset
+            val to = end - inset
+            if (from > to) return PlankMatch(0f, 0f)
+            for (along in from..to step step) {
+                total++
+                var thicknessHits = 0
+                for (across in -band..band step 2) {
+                    val px = if (horizontal) along else center + across
+                    val py = if (horizontal) center + across else along
+                    if (plankPixel(rgb(px, py))) thicknessHits++
+                }
+                // A real plank has visible thickness; a one-pixel stone crack
+                // or a brown seam is not counted as a positive template match.
+                if (thicknessHits >= 2) {
+                    hits++
+                    run++
+                    longest = max(longest, run)
+                } else {
+                    run = 0
+                }
+            }
+            return PlankMatch(
+                if (total > 0) hits.toFloat() / total else 0f,
+                if (total > 0) longest.toFloat() / total else 0f
+            )
+        }
+
+        fun acceptPlank(match: PlankMatch, firstNail: Boolean, secondNail: Boolean): Boolean {
+            val nails = (if (firstNail) 1 else 0) + (if (secondNail) 1 else 0)
+            return when {
+                nails == 2 -> match.coverage >= 0.32f && match.longestRun >= 0.52f
+                nails == 1 -> match.coverage >= 0.56f && match.longestRun >= 0.68f
+                else -> match.coverage >= 0.76f && match.longestRun >= 0.82f
+            }
+        }
+
         for (row in 0..7) for (col in 0..7) {
             val boundaryY = ((centersY[row] + centersY[row + 1]) / 2f).toInt()
             val hStart = (centersX[col] - cellWidth * 0.42f).toInt()
             val hEnd = (centersX[col + 1] + cellWidth * 0.42f).toInt()
-            val hNails = hasNail(hStart, boundaryY, true) &&
-                hasNail(hEnd, boundaryY, true)
-            // Measure the plank even when a nail is partly hidden by a pawn,
-            // glow, compression, or a decorative highlight. Requiring two
-            // perfectly classified nail heads caused clear upper-corner walls
-            // to disappear from the board model.
-            var hCovered = 0
-            var hTotal = 0
-            val hInset = (cellWidth * 0.13f).toInt()
-            for (x in (hStart + hInset)..(hEnd - hInset) step xStep) {
-                hTotal++
-                var hit = false
-                for (dy in -hBand..hBand step 2) {
-                    if (wood(rgb(x, boundaryY + dy))) { hit = true; break }
-                }
-                if (hit) hCovered++
-            }
-            val hCoverage = if (hTotal > 0) hCovered.toFloat() / hTotal else 0f
-            if ((hNails && hCoverage >= 0.48f) || hCoverage >= 0.82f) {
+            val hFirstNail = hasNail(hStart, boundaryY, true)
+            val hSecondNail = hasNail(hEnd, boundaryY, true)
+            val hMatch = inspectPlank(hStart, hEnd, boundaryY, true)
+            if (acceptPlank(hMatch, hFirstNail, hSecondNail)) {
                 detectedWalls += Wall(row, col, WallOrientation.HORIZONTAL)
             }
 
             val boundaryX = ((centersX[col] + centersX[col + 1]) / 2f).toInt()
             val vStart = (centersY[row] - cellHeight * 0.42f).toInt()
             val vEnd = (centersY[row + 1] + cellHeight * 0.42f).toInt()
-            val vNails = hasNail(boundaryX, vStart, false) &&
-                hasNail(boundaryX, vEnd, false)
-            // Apply the same strong-plank fallback to vertical walls.
-            var vCovered = 0
-            var vTotal = 0
-            val vInset = (cellHeight * 0.13f).toInt()
-            for (y in (vStart + vInset)..(vEnd - vInset) step yStep) {
-                vTotal++
-                var hit = false
-                for (dx in -vBand..vBand step 2) {
-                    if (wood(rgb(boundaryX + dx, y))) { hit = true; break }
-                }
-                if (hit) vCovered++
-            }
-            val vCoverage = if (vTotal > 0) vCovered.toFloat() / vTotal else 0f
-            if ((vNails && vCoverage >= 0.48f) || vCoverage >= 0.82f) {
+            val vFirstNail = hasNail(boundaryX, vStart, false)
+            val vSecondNail = hasNail(boundaryX, vEnd, false)
+            val vMatch = inspectPlank(vStart, vEnd, boundaryX, false)
+            if (acceptPlank(vMatch, vFirstNail, vSecondNail)) {
                 detectedWalls += Wall(row, col, WallOrientation.VERTICAL)
             }
         }
