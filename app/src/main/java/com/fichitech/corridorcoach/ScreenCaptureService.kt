@@ -276,10 +276,20 @@ private class AdviceOverlayView(context:Context):View(context) {
                 canvas.drawLine(x,top+(wall.row-0.5f)*ch,x,top+(wall.row+1.5f)*ch,paint)
             }
         }
-        // Only walls attributed from a confirmed turn transition get player
-        // colors. Startup/ambiguous walls stay neutral instead of being falsely
-        // painted as ours.
-        h.walls.forEach { drawWall(it,Color.rgb(205,210,220),9f) }
+        // Detected walls are gray. Add a faint pink dot at the geometric
+        // center of every two-cell plank so the user can verify localization.
+        h.walls.forEach { wall ->
+            drawWall(wall,Color.rgb(205,210,220),9f)
+            val centerX = left + (wall.col + 1f) * cw
+            val centerY = if (wall.orientation == com.fichitech.corridorcoach.engine.WallOrientation.HORIZONTAL) {
+                top + (wall.row + 0.5f) * ch
+            } else {
+                top + (wall.row + 1f) * ch
+            }
+            paint.style = Paint.Style.FILL
+            paint.color = Color.argb(105, 255, 80, 170)
+            canvas.drawCircle(centerX, centerY, minOf(cw, ch) * 0.055f, paint)
+        }
         // Draw both shortest routes from the same board snapshot. Green is our
         // route to the top; orange is the opponent route to the bottom.
         // Do not draw the board contour: its bottom edge looks like a detected
