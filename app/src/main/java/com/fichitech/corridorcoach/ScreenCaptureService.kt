@@ -87,7 +87,7 @@ class ScreenCaptureService:Service() {
     private fun updateWallCounters(recognized:Text, frameWidth:Int) {
         var my:Int?=null
         var opponent:Int?=null
-        val number=Regex("(\\\\d{1,2})\\\\s*/\\\\s*10")
+        val number=Regex("""(\d{1,2})\s*/\s*10""")
         for(block in recognized.textBlocks) for(line in block.lines) {
             val value=number.find(line.text)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: continue
             if(!line.text.lowercase().contains("стен")) continue
@@ -101,9 +101,9 @@ class ScreenCaptureService:Service() {
 
     private fun updateOverlay(result:ScreenAnalyzer.Result) {
         val message = if (!result.found) {
-            "Corridor Coach · поиск поля 9×9…\\n${result.details}"
+            "Corridor Coach · поиск поля 9×9…\n${result.details}"
         } else if (result.myMarkers.size != 1 || result.opponentMarkers.size != 1) {
-            "Поле найдено · ${result.confidence}%\\n${result.details}\\nНеоднозначно определены фишки — подсказка пока не рассчитывается."
+            "Поле найдено · ${result.confidence}%\n${result.details}\nНеоднозначно определены фишки — подсказка пока не рассчитывается."
         } else {
             val state = GameState(
                 me = result.myMarkers.single().cell,
@@ -119,10 +119,10 @@ class ScreenCaptureService:Service() {
                 val orientation = if (it.orientation == WallOrientation.HORIZONTAL) "горизонтальная" else "вертикальная"
                 "СТЕНА: ${orientation}, якорь ${it.row + 1},${it.col + 1} (если стены остались)"
             } ?: "Нет безопасного хода"
-            "Поле распознано · ${result.confidence}%\\n${result.details}\\n" +
-                (lastMyWallsLeft?.let { "Твои стены: ${it}/10\\n" } ?: "Счётчик твоих стен не распознан — установка стен отключена\\n") +
-                "Твой путь: ${recommendation.myDistance} · соперник: ${recommendation.opponentDistance}\\n" +
-                action + "\\n" + recommendation.reason
+            "Поле распознано · ${result.confidence}%\n${result.details}\n" +
+                (lastMyWallsLeft?.let { "Твои стены: ${it}/10\n" } ?: "Счётчик твоих стен не распознан — установка стен отключена\n") +
+                "Твой путь: ${recommendation.myDistance} · соперник: ${recommendation.opponentDistance}\n" +
+                action + "\n" + recommendation.reason
         }
         overlay?.post { overlay?.text = message }
     }
