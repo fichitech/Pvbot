@@ -175,54 +175,48 @@ class ScreenCaptureService:Service() {
         val boardDetails = if (result.found)
             "Сетка 9×9; стен в модели: ${ownership.all.size} (распознано в кадре: ${result.walls.size}); фишки: ${result.myMarkers.size}/${result.opponentMarkers.size}"
             else result.details
-        // Routes are a persistent visual aid and do not depend on whose turn it is.
-        // Calculate them whenever both pawns are unambiguous; recommendations remain turn-gated.
+        // This build is in wall-recognition mode: do not generate or draw
+        // hypothetical wall placements. Only confirmed walls from the screen
+        // are shown, all in neutral gray regardless of ownership.
         if (result.found && result.myMarkers.size == 1 && result.opponentMarkers.size == 1) {
-            val routeState = GameState(
-                me = result.myMarkers.single().cell,
-                opponent = result.opponentMarkers.single().cell,
-                walls = ownership.all,
-                myWallsLeft = lastMyWallsLeft ?: 10,
-                opponentWallsLeft = lastOpponentWallsLeft ?: 10
-            )
-            val persistentMyRoute = GameEngine.shortestPath(routeState, routeState.me, routeState.myGoalRow, routeState.opponent)
-            val persistentOpponentRoute = GameEngine.shortestPath(routeState, routeState.opponent, routeState.opponentGoalRow, routeState.me)
-            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.mine,ownership.opponent,ownership.unknown,result.myMarkers.single().cell,result.opponentMarkers.single().cell,persistentMyRoute,persistentOpponentRoute)
-        } else if (result.found) {
-            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.mine,ownership.opponent,ownership.unknown,result.myMarkers.singleOrNull()?.cell,result.opponentMarkers.singleOrNull()?.cell,emptyList(),emptyList())
-        }
-        val message = if (!result.found) {
-            "Corridor Coach · поиск поля 9×9…\n${boardDetails}"
-        } else if (result.isMyTurn != true) {
-            val turnText = if (result.isMyTurn == false) "ХОД СОПЕРНИКА · жду изменения поля"
-                else "ХОД НЕ РАСПОЗНАН · подсказка отключена до определения активного игрока"
-            "${turnText}\n${boardDetails}"
-        } else if (result.myMarkers.size != 1 || result.opponentMarkers.size != 1) {
-            "Поле найдено · ${result.confidence}%\n${boardDetails}\nНеоднозначно определены фишки — подсказка пока не рассчитывается."
-        } else {
             val state = GameState(
                 me = result.myMarkers.single().cell,
                 opponent = result.opponentMarkers.single().cell,
                 walls = ownership.all,
-                // Do not simulate wall replies with guessed inventories.
                 myWallsLeft = lastMyWallsLeft ?: 10,
                 opponentWallsLeft = lastOpponentWallsLeft ?: 10
             )
-            val recommendation = GameEngine.recommend(state)
-            val route = GameEngine.shortestPath(state, state.me, state.myGoalRow, state.opponent)
+            val myRoute = GameEngine.shortestPath(state, state.me, state.myGoalRow, state.opponent)
             val opponentRoute = GameEngine.shortestPath(state, state.opponent, state.opponentGoalRow, state.me)
-            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall,ownership.mine,ownership.opponent,ownership.unknown,result.myMarkers.single().cell,result.opponentMarkers.single().cell,route,opponentRoute)
-            val action = recommendation.move?.let {
-                "ХОД: ряд ${it.row + 1}, колонка ${it.col + 1}"
-            } ?: recommendation.wall?.let {
-                val orientation = if (it.orientation == WallOrientation.HORIZONTAL) "горизонтальная" else "вертикальная"
-                "СТЕНА: ${orientation}, якорь ${it.row + 1},${it.col + 1} (если стены остались)"
-            } ?: "Нет безопасного хода"
+            hint = AdviceHint(
+                result.boardLeft, result.boardTop, result.boardRight, result.boardBottom,
+                null, null, ownership.all, emptySet(), emptySet(),
+                result.myMarkers.single().cell, result.opponentMarkers.single().cell,
+                myRoute, opponentRoute
+            )
+        } else if (result.found) {
+            hint = AdviceHint(
+                result.boardLeft, result.boardTop, result.boardRight, result.boardBottom,
+                null, null, ownership.all, emptySet(), emptySet(),
+                result.myMarkers.singleOrNull()?.cell, result.opponentMarkers.singleOrNull()?.cell,
+                emptyList(), emptyList()
+            )
+        }
+        val message = if (!result.found) {
+            "Corridor Coach · поиск поля 9×9…\n${boardDetails}"
+        } else if (result.myMarkers.size != 1 || result.opponentMarkers.size != 1) {
+            "Поле найдено · ${result.confidence}%\n${boardDetails}\nНеоднозначно определены фишки."
+        } else {
+            val state = GameState(
+                me = result.myMarkers.single().cell,
+                opponent = result.opponentMarkers.single().cell,
+                walls = ownership.all
+            )
+            val myDistance = GameEngine.distance(state, state.me, state.myGoalRow, state.opponent)
+            val opponentDistance = GameEngine.distance(state, state.opponent, state.opponentGoalRow, state.me)
             "Поле распознано · ${result.confidence}%\n${boardDetails}\n" +
-                (lastMyWallsLeft?.let { "Твои стены: ${it}/10\n" } ?: "Твои стены: счётчик не распознан, расчёт с запасом 10\n") +
-                (lastOpponentWallsLeft?.let { "Стены соперника: ${it}/10\n" } ?: "Стены соперника: счётчик не распознан, расчёт с запасом 10\n") +
-                "Твой путь: ${recommendation.myDistance} · соперник: ${recommendation.opponentDistance}\n" +
-                action + "\n" + recommendation.reason
+                "Твой путь: $myDistance · соперник: $opponentDistance\n" +
+                "Распознавание преград: только найденные на поле, подсветка серая."
         }
         overlay?.post { overlay?.text = message.lines().take(4).joinToString("\n") }
         adviceView?.post { adviceView?.setHint(hint) }
@@ -260,9 +254,7 @@ private class AdviceOverlayView(context:Context):View(context) {
         // Only walls attributed from a confirmed turn transition get player
         // colors. Startup/ambiguous walls stay neutral instead of being falsely
         // painted as ours.
-        h.walls.forEach { drawWall(it,Color.rgb(40,245,95),11f) }
-        h.opponentWalls.forEach { drawWall(it,Color.rgb(235,55,65),10f) }
-        h.unknownWalls.forEach { drawWall(it,Color.rgb(205,210,220),8f) }
+        h.walls.forEach { drawWall(it,Color.rgb(205,210,220),9f) }
         // Draw both shortest routes from the same board snapshot. Green is our
         // route to the top; orange is the opponent route to the bottom.
         // Draw the complete playable-area contour, including the half-cell margins
@@ -314,13 +306,6 @@ private class AdviceOverlayView(context:Context):View(context) {
         }
         drawPawnMarker(h.myPawn,Color.WHITE)
         drawPawnMarker(h.opponentPawn,Color.rgb(255,80,170))
-        val move=h.move
-        if(move!=null) {
-            val x=left+(move.col+0.5f)*cw
-            val y=top+move.row*ch
-            paint.style=Paint.Style.STROKE;paint.strokeWidth=7f;paint.color=Color.rgb(0,0,255)
-            canvas.drawCircle(x,y,minOf(cw,ch)*0.34f,paint)
-        }
-        h.wall?.let { drawWall(it,Color.rgb(0,0,255),12f) }
+        // No hypothetical move or wall-placement markers in wall-recognition mode.
     }
 }
