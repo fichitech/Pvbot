@@ -48,7 +48,7 @@ object ScreenAnalyzer {
         }
         fun wood(c: Int): Boolean {
             val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
-            return r > 115 && g > 55 && r > g * 1.22 && g > b * 1.18
+            return r > 105 && g > 45 && r > g * 1.14 && g > b * 1.12
         }
         fun teal(c: Int): Boolean {
             val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
@@ -156,10 +156,11 @@ object ScreenAnalyzer {
         for (row in 0..7) for (col in 0..7) {
             var horizontalWood = 0; var horizontalSamples = 0
             val boundaryY = ((centersY[row] + centersY[row + 1]) / 2f).toInt()
-            // One Quoridor wall spans exactly the two cell centres on either
-            // side of this boundary. Sampling a wider 2-cell window caused
-            // the same physical wall to be detected at adjacent anchors.
-            for (x in max(0, centersX[col])..min(width - 1, centersX[col + 1]) step 2) for (dy in -3..3 step 3) {
+            // A Quoridor wall covers TWO neighbouring cell edges. Sample
+            // the full two-cell physical span, not just the gap between centres.
+            val horizontalStart = max(0, (centersX[col] - cellWidth * 0.48f).toInt())
+            val horizontalEnd = min(width - 1, (centersX[col + 1] + cellWidth * 0.48f).toInt())
+            for (x in horizontalStart..horizontalEnd step 2) for (dy in -6..6 step 2) {
                 horizontalSamples++
                 if (wood(rgb(x, boundaryY + dy))) horizontalWood++
             }
@@ -169,7 +170,10 @@ object ScreenAnalyzer {
 
             var verticalWood = 0; var verticalSamples = 0
             val boundaryX = ((centersX[col] + centersX[col + 1]) / 2f).toInt()
-            for (y in max(0, centersY[row])..min(height - 1, centersY[row + 1]) step 2) for (dx in -3..3 step 3) {
+            // Vertical walls likewise span two complete cell heights.
+            val verticalStart = max(0, (centersY[row] - cellHeight * 0.48f).toInt())
+            val verticalEnd = min(height - 1, (centersY[row + 1] + cellHeight * 0.48f).toInt())
+            for (y in verticalStart..verticalEnd step 2) for (dx in -6..6 step 2) {
                 verticalSamples++
                 if (wood(rgb(boundaryX + dx, y))) verticalWood++
             }
