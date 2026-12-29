@@ -95,12 +95,14 @@ object ScreenAnalyzer {
         val top = greenY
         val bottom = orangeY
         val cellWidth = (right - left).toFloat() / 9f
-        val cellHeight = (bottom - top).toFloat() / 9f
+        // The colored goal bands run through the centers of rows 0 and 8,
+        // so their distance contains EIGHT cell-to-cell intervals, not nine.
+        val cellHeight = (bottom - top).toFloat() / 8f
         if (cellHeight < 12f || cellWidth < 12f || cellHeight / cellWidth !in 0.55f..1.8f) {
             return Result(false, 0, "Геометрия поля не похожа на сетку 9×9")
         }
         val centersX = (0..8).map { (left + (it + 0.5f) * cellWidth).toInt() }
-        val centersY = (0..8).map { (top + (it + 0.5f) * cellHeight).toInt() }
+        val centersY = (0..8).map { (top + it * cellHeight).toInt() }
 
         val myMarkers = mutableListOf<Marker>()
         val opponentMarkers = mutableListOf<Marker>()
