@@ -39,6 +39,7 @@ class ScreenCaptureService:Service() {
     private val textRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
+        lastMyWallsLeft=null; lastOpponentWallsLeft=null; lastObservation=null
         createChannel()
         val notification=Notification.Builder(this,"capture").setContentTitle("Corridor Coach").setContentText("Анализ игрового поля активен").setSmallIcon(android.R.drawable.ic_menu_search).build()
         if(Build.VERSION.SDK_INT>=29) startForeground(9,notification,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) else startForeground(9,notification)
@@ -64,7 +65,7 @@ class ScreenCaptureService:Service() {
                 val frameWidth=image.width
                 try {
                     textRecognizer.process(InputImage.fromMediaImage(image,0))
-                        .addOnSuccessListener { recognized -> updateWallCounters(recognized,frameWidth) }
+                        .addOnSuccessListener { recognized -> updateWallCounters(recognized,frameWidth,image.height) }
                         .addOnCompleteListener { ocrInFlight=false; image.close() }
                 } catch (_:Exception) {
                     ocrInFlight=false
@@ -84,15 +85,15 @@ class ScreenCaptureService:Service() {
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,type,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT).apply { gravity=Gravity.TOP or Gravity.END; x=12; y=120 }
         try { window?.addView(v,params) } catch (_:Exception) {}
     }
-    private fun updateWallCounters(recognized:Text, frameWidth:Int) {
+    private fun updateWallCounters(recognized:Text, frameWidth:Int, frameHeight:Int) {
         var my:Int?=null
         var opponent:Int?=null
         val number=Regex("""(\d{1,2})\s*/\s*10""")
         for(block in recognized.textBlocks) for(line in block.lines) {
             val value=number.find(line.text)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: continue
-            if(!line.text.lowercase().contains("стен")) continue
-            val x=line.boundingBox?.centerX() ?: continue
-            if(x<frameWidth/2) my=value else opponent=value
+            val box=line.boundingBox ?: continue
+            if(box.centerY()>frameHeight*0.35f) continue
+            if(box.centerX()<frameWidth/2) my=value else opponent=value
         }
         if(my!=null) lastMyWallsLeft=my
         if(opponent!=null) lastOpponentWallsLeft=opponent
