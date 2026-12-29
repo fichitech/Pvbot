@@ -15,16 +15,18 @@ class GameEngineTest {
         assertEquals(8, GameEngine.distance(s, Cell(8, 5), 0))
     }
 
-    @Test fun verticalWallBlocksBothCoveredEdgesOnly() {
+    @Test fun verticalWallBlocksBothCoveredHorizontalMoves() {
         val s = GameState(walls = setOf(Wall(3, 3, WallOrientation.VERTICAL)))
-        assertEquals(8, GameEngine.distance(s, Cell(3, 8), 3))
-        assertTrue(GameEngine.distance(s, Cell(3, 3), 3) >= 0)
+        val moves = GameEngine.legalMoves(s, Cell(4, 3), Cell(0, 0))
+        assertFalse(moves.contains(Cell(4, 4)))
+        assertTrue(moves.contains(Cell(4, 2)))
     }
 
-    @Test fun wallPlacementMustPreserveBothPaths() {
+    @Test fun wallPlacementMustPreserveBothPathsAndRejectDuplicate() {
         val s = GameState()
-        assertTrue(GameEngine.legalWall(s, Wall(3, 3, WallOrientation.HORIZONTAL)))
-        assertFalse(GameEngine.legalWall(s, Wall(3, 3, WallOrientation.HORIZONTAL)))
+        val wall = Wall(3, 3, WallOrientation.HORIZONTAL)
+        assertTrue(GameEngine.legalWall(s, wall))
+        assertFalse(GameEngine.legalWall(s.copy(walls = setOf(wall)), wall))
     }
 
     @Test fun recommendationAlwaysHasAnAction() {
