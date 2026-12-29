@@ -43,8 +43,12 @@ class ScreenCaptureService:Service() {
     @Volatile private var lastOpponentWallsLeft:Int?=null
     @Volatile private var lastObservation:ScreenAnalyzer.Result?=null
     private val wallOwnershipLock=Any()
-    private var previousWalls:Set<com.fichitech.corridorcoach.engine.Wall>?=null
+    private var lastTrackedResult:ScreenAnalyzer.Result?=null
     private var previousTurn:Boolean?=null
+    // Quoridor walls are permanent during a game. Keep a temporal board model:
+    // a one-frame recognition miss must not erase a wall or change its owner.
+    private val pendingWallHits=mutableMapOf<com.fichitech.corridorcoach.engine.Wall,Int>()
+    private val knownWalls=mutableSetOf<com.fichitech.corridorcoach.engine.Wall>()
     private val myPlacedWalls=mutableSetOf<com.fichitech.corridorcoach.engine.Wall>()
     private val opponentPlacedWalls=mutableSetOf<com.fichitech.corridorcoach.engine.Wall>()
     private val unattributedWalls=mutableSetOf<com.fichitech.corridorcoach.engine.Wall>()
@@ -53,7 +57,10 @@ class ScreenCaptureService:Service() {
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         lastMyWallsLeft=null; lastOpponentWallsLeft=null; lastObservation=null
-        synchronized(wallOwnershipLock) { previousWalls=null; previousTurn=null; myPlacedWalls.clear(); opponentPlacedWalls.clear(); unattributedWalls.clear() }
+        synchronized(wallOwnershipLock) {
+            lastTrackedResult=null; previousTurn=null; pendingWallHits.clear(); knownWalls.clear()
+            myPlacedWalls.clear(); opponentPlacedWalls.clear(); unattributedWalls.clear()
+        }
         createChannel()
         val notification=Notification.Builder(this,"capture").setContentTitle("Corridor Coach").setContentText("Анализ игрового поля активен").setSmallIcon(android.R.drawable.ic_menu_search).build()
         if(Build.VERSION.SDK_INT>=29) startForeground(9,notification,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) else startForeground(9,notification)
@@ -118,34 +125,54 @@ class ScreenCaptureService:Service() {
         lastObservation?.let { updateOverlay(it) }
     }
 
-    // Wall artwork has the same color for both players. Attribute newly appearing
-    // walls to the player whose turn just ended; walls present at startup remain unknown.
-    private fun trackWallOwnership(result:ScreenAnalyzer.Result):Pair<Set<com.fichitech.corridorcoach.engine.Wall>,Set<com.fichitech.corridorcoach.engine.Wall>> =
+    private data class WallOwnershipSnapshot(
+        val all:Set<com.fichitech.corridorcoach.engine.Wall>,
+        val mine:Set<com.fichitech.corridorcoach.engine.Wall>,
+        val opponent:Set<com.fichitech.corridorcoach.engine.Wall>,
+        val unknown:Set<com.fichitech.corridorcoach.engine.Wall>
+    )
+
+    // Walls never disappear in Quoridor. Confirm a new detection in two distinct
+    // captured frames, then keep it for the whole session. Attribute it only when
+    // a reliable turn transition brackets its appearance; otherwise keep neutral.
+    private fun trackWallOwnership(result:ScreenAnalyzer.Result):WallOwnershipSnapshot =
         synchronized(wallOwnershipLock) {
-            val current=result.walls
-            val old=previousWalls
-            if(old==null) unattributedWalls.addAll(current)
-            else {
-                val added=current-old
-                when {
-                    previousTurn==true && result.isMyTurn==false -> myPlacedWalls.addAll(added)
-                    previousTurn==false && result.isMyTurn==true -> opponentPlacedWalls.addAll(added)
-                    else -> unattributedWalls.addAll(added)
-                }
-                myPlacedWalls.retainAll(current)
-                opponentPlacedWalls.retainAll(current)
-                unattributedWalls.retainAll(current)
+            if(lastTrackedResult === result) {
+                return@synchronized WallOwnershipSnapshot(
+                    knownWalls.toSet(), myPlacedWalls.toSet(),
+                    opponentPlacedWalls.toSet(), unattributedWalls.toSet()
+                )
             }
-            previousWalls=current
+            val oldTurn=previousTurn
+            val newlyConfirmed=mutableSetOf<com.fichitech.corridorcoach.engine.Wall>()
+            for(wall in result.walls) {
+                if(wall in knownWalls) continue
+                val hits=(pendingWallHits[wall] ?: 0)+1
+                pendingWallHits[wall]=hits
+                if(hits>=2) newlyConfirmed.add(wall)
+            }
+            for(wall in newlyConfirmed) {
+                knownWalls.add(wall)
+                pendingWallHits.remove(wall)
+            }
+            if(newlyConfirmed.isNotEmpty()) {
+                when {
+                    oldTurn==true && result.isMyTurn==false -> myPlacedWalls.addAll(newlyConfirmed)
+                    oldTurn==false && result.isMyTurn==true -> opponentPlacedWalls.addAll(newlyConfirmed)
+                    else -> unattributedWalls.addAll(newlyConfirmed)
+                }
+            }
             if(result.isMyTurn!=null) previousTurn=result.isMyTurn
-            (myPlacedWalls+unattributedWalls).toSet() to opponentPlacedWalls.toSet()
+            lastTrackedResult=result
+            WallOwnershipSnapshot(knownWalls.toSet(),myPlacedWalls.toSet(),
+                opponentPlacedWalls.toSet(),unattributedWalls.toSet())
         }
 
     private fun updateOverlay(result:ScreenAnalyzer.Result) {
         analysisExecutor.execute {
         var hint:AdviceHint? = null
         val ownership = if (result.found) trackWallOwnership(result) else emptySet<com.fichitech.corridorcoach.engine.Wall>() to emptySet()
-        if (result.found) hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.first,ownership.second,emptyList(),emptyList())
+        if (result.found) hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.mine,ownership.opponent,ownership.unknown,emptyList(),emptyList())
         val message = if (!result.found) {
             "Corridor Coach · поиск поля 9×9…\n${result.details}"
         } else if (result.isMyTurn != true) {
@@ -158,7 +185,7 @@ class ScreenCaptureService:Service() {
             val state = GameState(
                 me = result.myMarkers.single().cell,
                 opponent = result.opponentMarkers.single().cell,
-                walls = result.walls,
+                walls = ownership.all,
                 // Do not simulate wall replies with guessed inventories.
                 myWallsLeft = lastMyWallsLeft ?: 10,
                 opponentWallsLeft = lastOpponentWallsLeft ?: 10
@@ -166,7 +193,7 @@ class ScreenCaptureService:Service() {
             val recommendation = GameEngine.recommend(state)
             val route = GameEngine.shortestPath(state, state.me, state.myGoalRow, state.opponent)
             val opponentRoute = GameEngine.shortestPath(state, state.opponent, state.opponentGoalRow, state.me)
-            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall,ownership.first,ownership.second,route,opponentRoute)
+            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall,ownership.mine,ownership.opponent,ownership.unknown,route,opponentRoute)
             val action = recommendation.move?.let {
                 "ХОД: ряд ${it.row + 1}, колонка ${it.col + 1}"
             } ?: recommendation.wall?.let {
@@ -187,7 +214,7 @@ class ScreenCaptureService:Service() {
     override fun onDestroy(){display?.release();reader?.close();projection?.stop();textRecognizer.close();analysisExecutor.shutdownNow();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};adviceView?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
 }
 
-private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?,val walls:Set<com.fichitech.corridorcoach.engine.Wall>,val opponentWalls:Set<com.fichitech.corridorcoach.engine.Wall>,val path:List<com.fichitech.corridorcoach.engine.Cell>,val opponentPath:List<com.fichitech.corridorcoach.engine.Cell>)
+private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?,val walls:Set<com.fichitech.corridorcoach.engine.Wall>,val opponentWalls:Set<com.fichitech.corridorcoach.engine.Wall>,val unknownWalls:Set<com.fichitech.corridorcoach.engine.Wall>,val path:List<com.fichitech.corridorcoach.engine.Cell>,val opponentPath:List<com.fichitech.corridorcoach.engine.Cell>)
 
 private class AdviceOverlayView(context:Context):View(context) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -212,10 +239,12 @@ private class AdviceOverlayView(context:Context):View(context) {
                 canvas.drawLine(x,top+(wall.row-0.5f)*ch,x,top+(wall.row+1.5f)*ch,paint)
             }
         }
-        // Existing detected walls are always visible in amber; the suggested
-        // new wall is blue and therefore visually distinct.
+        // Only walls attributed from a confirmed turn transition get player
+        // colors. Startup/ambiguous walls stay neutral instead of being falsely
+        // painted as ours.
         h.walls.forEach { drawWall(it,Color.rgb(40,245,95),11f) }
         h.opponentWalls.forEach { drawWall(it,Color.rgb(235,55,65),10f) }
+        h.unknownWalls.forEach { drawWall(it,Color.rgb(205,210,220),8f) }
         // Draw both shortest routes from the same board snapshot. Green is our
         // route to the top; orange is the opponent route to the bottom.
         fun drawRoute(path:List<com.fichitech.corridorcoach.engine.Cell>,color:Int,stroke:Float) {
