@@ -201,46 +201,83 @@ object ScreenAnalyzer {
         }
 
         val detectedWalls = mutableSetOf<Wall>()
-        // Detect the wooden body of a wall by its coverage along the full
-        // two-cell span. Counting every pixel in a square diluted the signal
-        // with stone texture and made the same wall appear/disappear between frames.
-        val hBand = max(5, min(14, (cellHeight * 0.14f).toInt()))
-        val vBand = max(5, min(14, (cellWidth * 0.14f).toInt()))
+        // A wall is accepted only when BOTH characteristic round nail heads
+        // and the wooden plank between them are visible. This rejects brown
+        // stone seams, decorative texture and transient UI/animation pixels.
+        fun nailHead(c: Int): Boolean {
+            val r = (c shr 16) and 255
+            val g = (c shr 8) and 255
+            val b = c and 255
+            return r in 145..255 && g in 75..210 && b in 0..125 &&
+                r > g * 1.08f && g > b * 1.22f && r - g > 22
+        }
+        fun hasNail(cx: Int, cy: Int, horizontal: Boolean): Boolean {
+            val along = max(2, ((if (horizontal) cellWidth else cellHeight) * 0.075f).toInt())
+            val across = max(2, ((if (horizontal) cellHeight else cellWidth) * 0.075f).toInt())
+            val radius = max(2, (min(cellWidth, cellHeight) * 0.055f).toInt())
+            val alongStep = max(2, along / 2)
+            val acrossStep = max(2, across / 2)
+            for (a in -along..along step alongStep) {
+                for (b in -across..across step acrossStep) {
+                    val px = if (horizontal) cx + a else cx + b
+                    val py = if (horizontal) cy + b else cy + a
+                    var hits = 0
+                    for (dy in -radius..radius step 2) for (dx in -radius..radius step 2) {
+                        if (dx * dx + dy * dy <= radius * radius &&
+                            nailHead(rgb(px + dx, py + dy))) hits++
+                    }
+                    if (hits >= 7) return true
+                }
+            }
+            return false
+        }
+        val hBand = max(4, min(10, (cellHeight * 0.09f).toInt()))
+        val vBand = max(4, min(10, (cellWidth * 0.09f).toInt()))
         val xStep = max(2, (cellWidth / 48f).toInt())
         val yStep = max(2, (cellHeight / 48f).toInt())
         for (row in 0..7) for (col in 0..7) {
             val boundaryY = ((centersY[row] + centersY[row + 1]) / 2f).toInt()
-            val horizontalStart = max(0, (centersX[col] - cellWidth * 0.42f).toInt())
-            val horizontalEnd = min(width - 1, (centersX[col + 1] + cellWidth * 0.42f).toInt())
-            var horizontalCovered = 0
-            var horizontalTotal = 0
-            for (x in horizontalStart..horizontalEnd step xStep) {
-                horizontalTotal++
-                var hit = false
-                for (dy in -hBand..hBand step 2) {
-                    if (wood(rgb(x, boundaryY + dy))) { hit = true; break }
+            val hStart = (centersX[col] - cellWidth * 0.42f).toInt()
+            val hEnd = (centersX[col + 1] + cellWidth * 0.42f).toInt()
+            val hNails = hasNail(hStart, boundaryY, true) &&
+                hasNail(hEnd, boundaryY, true)
+            if (hNails) {
+                var covered = 0
+                var total = 0
+                val inset = (cellWidth * 0.13f).toInt()
+                for (x in (hStart + inset)..(hEnd - inset) step xStep) {
+                    total++
+                    var hit = false
+                    for (dy in -hBand..hBand step 2) {
+                        if (wood(rgb(x, boundaryY + dy))) { hit = true; break }
+                    }
+                    if (hit) covered++
                 }
-                if (hit) horizontalCovered++
-            }
-            if (horizontalTotal > 0 && horizontalCovered.toFloat() / horizontalTotal >= 0.56f) {
-                detectedWalls += Wall(row, col, WallOrientation.HORIZONTAL)
+                if (total > 0 && covered.toFloat() / total >= 0.48f) {
+                    detectedWalls += Wall(row, col, WallOrientation.HORIZONTAL)
+                }
             }
 
             val boundaryX = ((centersX[col] + centersX[col + 1]) / 2f).toInt()
-            val verticalStart = max(0, (centersY[row] - cellHeight * 0.42f).toInt())
-            val verticalEnd = min(height - 1, (centersY[row + 1] + cellHeight * 0.42f).toInt())
-            var verticalCovered = 0
-            var verticalTotal = 0
-            for (y in verticalStart..verticalEnd step yStep) {
-                verticalTotal++
-                var hit = false
-                for (dx in -vBand..vBand step 2) {
-                    if (wood(rgb(boundaryX + dx, y))) { hit = true; break }
+            val vStart = (centersY[row] - cellHeight * 0.42f).toInt()
+            val vEnd = (centersY[row + 1] + cellHeight * 0.42f).toInt()
+            val vNails = hasNail(boundaryX, vStart, false) &&
+                hasNail(boundaryX, vEnd, false)
+            if (vNails) {
+                var covered = 0
+                var total = 0
+                val inset = (cellHeight * 0.13f).toInt()
+                for (y in (vStart + inset)..(vEnd - inset) step yStep) {
+                    total++
+                    var hit = false
+                    for (dx in -vBand..vBand step 2) {
+                        if (wood(rgb(boundaryX + dx, y))) { hit = true; break }
+                    }
+                    if (hit) covered++
                 }
-                if (hit) verticalCovered++
-            }
-            if (verticalTotal > 0 && verticalCovered.toFloat() / verticalTotal >= 0.56f) {
-                detectedWalls += Wall(row, col, WallOrientation.VERTICAL)
+                if (total > 0 && covered.toFloat() / total >= 0.48f) {
+                    detectedWalls += Wall(row, col, WallOrientation.VERTICAL)
+                }
             }
         }
 
