@@ -65,8 +65,11 @@ object GameEngine {
                 val sides = if (d.row != 0) listOf(Cell(0, -1), Cell(0, 1))
                             else listOf(Cell(-1, 0), Cell(1, 0))
                 for (s in sides) {
-                    val diagonal = Cell(other.row + s.row, other.col + s.col)
-                    if (inside(diagonal) && !blocked(other, diagonal, state.walls)) result += diagonal
+                    // Side-step is one orthogonal cell from the moving pawn,
+                    // alongside the opponent; it is not a diagonal jump beyond it.
+                    val sideStep = Cell(from.row + s.row, from.col + s.col)
+                    if (inside(sideStep) && !blocked(from, sideStep, state.walls) &&
+                        !blocked(other, sideStep, state.walls)) result += sideStep
                 }
             }
         }
