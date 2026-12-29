@@ -163,6 +163,19 @@ private class AdviceOverlayView(context:Context):View(context) {
         val sy=height.toFloat()/resources.displayMetrics.heightPixels.coerceAtLeast(1)
         val left=h.left*sx; val top=h.top*sy
         val cw=(h.right-h.left)*sx/9f; val ch=(h.bottom-h.top)*sy/8f
+        fun drawPath(path:List<com.fichitech.corridorcoach.engine.Cell>, color:Int, widthPx:Float) {
+            if(path.isEmpty()) return
+            paint.style=Paint.Style.STROKE; paint.strokeWidth=widthPx; paint.strokeCap=Paint.Cap.ROUND; paint.strokeJoin=Paint.Join.ROUND; paint.color=color
+            val route=android.graphics.Path()
+            path.forEachIndexed { index, cell ->
+                val x=left+(cell.col+0.5f)*cw
+                val y=top+(cell.row+0.5f)*ch
+                if(index==0) route.moveTo(x,y) else route.lineTo(x,y)
+            }
+            canvas.drawPath(route,paint)
+        }
+        drawPath(h.opponentPath,0xFFFF9A35.toInt(),5f)
+        drawPath(h.myPath,0xFF28E6C0.toInt(),7f)
         val move=h.move
         if(move!=null) {
             val x=left+(move.col+0.5f)*cw
