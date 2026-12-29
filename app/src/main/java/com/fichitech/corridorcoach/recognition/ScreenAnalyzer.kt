@@ -290,7 +290,13 @@ object ScreenAnalyzer {
                 if (hit) hCovered++
             }
             val hCoverage = if (hTotal > 0) hCovered.toFloat() / hTotal else 0f
-            if ((hNails && hCoverage >= 0.48f) || hCoverage >= 0.82f) {
+            val hAnyNail = hasNail(hStart, boundaryY, true) ||
+                hasNail(hEnd, boundaryY, true)
+            // One clearly visible nail plus a coherent plank is enough when
+            // the opposite nail is obscured. Without a nail, require an
+            // exceptionally continuous wood-colored stripe to avoid reading
+            // warm stone seams and decorative tile texture as walls.
+            if ((hAnyNail && hCoverage >= 0.42f) || hCoverage >= 0.94f) {
                 detectedWalls += Wall(row, col, WallOrientation.HORIZONTAL)
             }
 
@@ -312,7 +318,9 @@ object ScreenAnalyzer {
                 if (hit) vCovered++
             }
             val vCoverage = if (vTotal > 0) vCovered.toFloat() / vTotal else 0f
-            if ((vNails && vCoverage >= 0.48f) || vCoverage >= 0.82f) {
+            val vAnyNail = hasNail(boundaryX, vStart, false) ||
+                hasNail(boundaryX, vEnd, false)
+            if ((vAnyNail && vCoverage >= 0.42f) || vCoverage >= 0.94f) {
                 detectedWalls += Wall(row, col, WallOrientation.VERTICAL)
             }
         }
