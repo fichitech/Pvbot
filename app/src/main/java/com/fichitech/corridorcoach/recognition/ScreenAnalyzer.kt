@@ -113,31 +113,43 @@ object ScreenAnalyzer {
         val opponentMarkers = mutableListOf<Marker>()
         for (row in 0..8) for (col in 0..8) {
             var tealCount = 0; var goldCount = 0
-            val radiusX = max(5, (cellWidth * 0.28f).toInt())
-            val radiusY = max(5, (cellHeight * 0.28f).toInt())
-            for (dy in -4..4) for (dx in -4..4) {
-                if (dx * dx + dy * dy !in 5..16) continue
-                val x = centersX[col] + dx * radiusX / 4
-                val y = centersY[row] + dy * radiusY / 4
+            // A pawn occupies the centre of its cell. Sample a compact 11x11
+            // patch there, rather than a thin ring that can pick up nearby UI,
+            // wall highlights, or decorative board pixels.
+            val radiusX = max(5, (cellWidth * 0.22f).toInt())
+            val radiusY = max(5, (cellHeight * 0.22f).toInt())
+            for (dy in -5..5) for (dx in -5..5) {
+                val x = centersX[col] + dx * radiusX / 5
+                val y = centersY[row] + dy * radiusY / 5
                 val c = rgb(x, y)
                 if (teal(c)) tealCount++
                 if (gold(c)) goldCount++
             }
-            if (tealCount >= 7 && tealCount > goldCount * 1.25) myMarkers += Marker(Cell(row, col), tealCount)
-            if (goldCount >= 7 && goldCount > tealCount * 1.25) opponentMarkers += Marker(Cell(row, col), goldCount)
+            // In this board layout the user's pawn is gold and the opponent's
+            // pawn is turquoise. Keep the mapping explicit and separate from
+            // the overlay marker colors (white=user, pink=opponent).
+            if (goldCount >= 14 && goldCount > tealCount * 1.25) myMarkers += Marker(Cell(row, col), goldCount)
+            if (tealCount >= 14 && tealCount > goldCount * 1.25) opponentMarkers += Marker(Cell(row, col), tealCount)
         }
 
-        // Glowing player halos can spill into neighbouring cells and produce
-        // several colour candidates. Keep the strongest spatial candidate for
-        // each player instead of refusing all advice whenever the halo touches
-        // more than one sampled cell.
+        // Never force a marker onto the board just because one cell happened
+        // to contain the highest score. Require a strong local color cluster
+        // and a clear lead over the next candidate; otherwise report it absent.
         fun keepStrongest(markers: MutableList<Marker>) {
-            val strongest = markers.maxByOrNull { it.score }
+            val ranked = markers.sortedByDescending { it.score }
             markers.clear()
-            if (strongest != null && strongest.score >= 7) markers.add(strongest)
+            val strongest = ranked.firstOrNull() ?: return
+            val runnerUp = ranked.getOrNull(1)?.score ?: 0
+            if (strongest.score >= 18 && (runnerUp == 0 || strongest.score >= runnerUp * 1.25f)) {
+                markers.add(strongest)
+            }
         }
         keepStrongest(myMarkers)
         keepStrongest(opponentMarkers)
+        if (myMarkers.singleOrNull()?.cell == opponentMarkers.singleOrNull()?.cell) {
+            myMarkers.clear()
+            opponentMarkers.clear()
+        }
 
         // The active player's panel has a bright turquoise outline. Compare
         // the two player-card regions above the board to avoid advising on
@@ -205,7 +217,7 @@ object ScreenAnalyzer {
         }
 
         val confidence = min(96, 55 + min(greenBest, orangeBest) * 100 / max(1, width) / 2)
-        val details = "Сетка 9×9 локализована; найдено стен: ${detectedWalls.size}; бирюзовых маркеров: ${myMarkers.size}; золотых: ${opponentMarkers.size}"
+        val details = "Сетка 9×9 локализована; найдено стен: ${detectedWalls.size}; фишка игрока (золотая): ${myMarkers.size}; фишка соперника (бирюзовая): ${opponentMarkers.size}"
         return Result(true, confidence, details, myMarkers, opponentMarkers, detectedWalls, isMyTurn, left, top, right, bottom)
     }
 }
