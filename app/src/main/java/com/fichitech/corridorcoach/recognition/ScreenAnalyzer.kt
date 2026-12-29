@@ -137,8 +137,8 @@ object ScreenAnalyzer {
         // the opponent's turn.
         var leftActivePixels = 0
         var rightActivePixels = 0
-        val panelTop = max(0, (top - cellHeight * 3.0f).toInt())
-        val panelBottom = max(panelTop, (top - cellHeight * 1.65f).toInt())
+        val panelTop = max(0, (top - cellHeight * 3.2f).toInt())
+        val panelBottom = max(panelTop, (top - cellHeight * 2.25f).toInt())
         for (y in panelTop..panelBottom step 2) for (x in 0 until width step 2) {
             if (teal(rgb(x, y))) {
                 if (x < width / 2) leftActivePixels++ else rightActivePixels++
