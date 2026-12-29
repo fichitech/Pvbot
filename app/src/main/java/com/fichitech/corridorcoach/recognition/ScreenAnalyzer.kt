@@ -15,7 +15,8 @@ object ScreenAnalyzer {
         val details: String,
         val myMarkers: List<Marker> = emptyList(),
         val opponentMarkers: List<Marker> = emptyList(),
-        val walls: Set<Wall> = emptySet()
+        val walls: Set<Wall> = emptySet(),
+        val isMyTurn: Boolean? = null
     )
 
     fun analyze(image: Image): Result {
