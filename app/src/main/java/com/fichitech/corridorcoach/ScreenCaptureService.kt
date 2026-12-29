@@ -144,6 +144,7 @@ class ScreenCaptureService:Service() {
     private fun updateOverlay(result:ScreenAnalyzer.Result) {
         analysisExecutor.execute {
         var hint:AdviceHint? = null
+        val ownership = if (result.found) trackWallOwnership(result) else emptySet<com.fichitech.corridorcoach.engine.Wall>() to emptySet()
         val message = if (!result.found) {
             "Corridor Coach · поиск поля 9×9…\n${result.details}"
         } else if (result.isMyTurn != true) {
