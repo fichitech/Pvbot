@@ -171,16 +171,19 @@ class ScreenCaptureService:Service() {
     private fun updateOverlay(result:ScreenAnalyzer.Result) {
         analysisExecutor.execute {
         var hint:AdviceHint? = null
-        val ownership = if (result.found) trackWallOwnership(result) else emptySet<com.fichitech.corridorcoach.engine.Wall>() to emptySet()
+        val ownership = if (result.found) trackWallOwnership(result) else WallOwnershipSnapshot(emptySet(),emptySet(),emptySet(),emptySet())
+        val boardDetails = if (result.found)
+            "Сетка 9×9; стен в модели: ${ownership.all.size} (распознано в кадре: ${result.walls.size}); фишки: ${result.myMarkers.size}/${result.opponentMarkers.size}"
+            else result.details
         if (result.found) hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.mine,ownership.opponent,ownership.unknown,emptyList(),emptyList())
         val message = if (!result.found) {
-            "Corridor Coach · поиск поля 9×9…\n${result.details}"
+            "Corridor Coach · поиск поля 9×9…\n${boardDetails}"
         } else if (result.isMyTurn != true) {
             val turnText = if (result.isMyTurn == false) "ХОД СОПЕРНИКА · жду изменения поля"
                 else "ХОД НЕ РАСПОЗНАН · подсказка отключена до определения активного игрока"
-            "${turnText}\n${result.details}"
+            "${turnText}\n${boardDetails}"
         } else if (result.myMarkers.size != 1 || result.opponentMarkers.size != 1) {
-            "Поле найдено · ${result.confidence}%\n${result.details}\nНеоднозначно определены фишки — подсказка пока не рассчитывается."
+            "Поле найдено · ${result.confidence}%\n${boardDetails}\nНеоднозначно определены фишки — подсказка пока не рассчитывается."
         } else {
             val state = GameState(
                 me = result.myMarkers.single().cell,
@@ -200,7 +203,7 @@ class ScreenCaptureService:Service() {
                 val orientation = if (it.orientation == WallOrientation.HORIZONTAL) "горизонтальная" else "вертикальная"
                 "СТЕНА: ${orientation}, якорь ${it.row + 1},${it.col + 1} (если стены остались)"
             } ?: "Нет безопасного хода"
-            "Поле распознано · ${result.confidence}%\n${result.details}\n" +
+            "Поле распознано · ${result.confidence}%\n${boardDetails}\n" +
                 (lastMyWallsLeft?.let { "Твои стены: ${it}/10\n" } ?: "Твои стены: счётчик не распознан, расчёт с запасом 10\n") +
                 (lastOpponentWallsLeft?.let { "Стены соперника: ${it}/10\n" } ?: "Стены соперника: счётчик не распознан, расчёт с запасом 10\n") +
                 "Твой путь: ${recommendation.myDistance} · соперник: ${recommendation.opponentDistance}\n" +
@@ -253,8 +256,15 @@ private class AdviceOverlayView(context:Context):View(context) {
             paint.color=color
             for(i in 0 until path.lastIndex) {
                 val a=path[i];val b=path[i+1]
+                // Each segment joins adjacent legal cells; no diagonal shortcut.
                 canvas.drawLine(left+(a.col+0.5f)*cw,top+a.row*ch,
                     left+(b.col+0.5f)*cw,top+b.row*ch,paint)
+            }
+            paint.style=Paint.Style.FILL
+            paint.color=color
+            val radius=minOf(cw,ch)*0.075f
+            path.forEach { cell ->
+                canvas.drawCircle(left+(cell.col+0.5f)*cw,top+cell.row*ch,radius,paint)
             }
         }
         drawRoute(h.opponentPath,Color.rgb(255,155,45),4f)
