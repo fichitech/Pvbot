@@ -308,9 +308,6 @@ private class AdviceOverlayView(context:Context):View(context) {
             paint.strokeWidth=maxOf(2f, minOf(cw,ch)*0.035f)
             paint.color=Color.WHITE
             canvas.drawCircle(x,y,radius,paint)
-            paint.style=Paint.Style.FILL
-            paint.color=Color.WHITE
-            canvas.drawCircle(x,y,radius*0.22f,paint)
         }
         drawPawnMarker(h.myPawn,Color.WHITE)
         drawPawnMarker(h.opponentPawn,Color.rgb(255,80,170))
