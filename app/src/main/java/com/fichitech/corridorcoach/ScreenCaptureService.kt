@@ -132,7 +132,7 @@ class ScreenCaptureService:Service() {
                 opponentWallsLeft = lastOpponentWallsLeft ?: 0
             )
             val recommendation = GameEngine.recommend(state)
-            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall)
+            val route = GameEngine.shortestPath(state, state.me, state.myGoalRow, state.opponent)\n            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall,result.walls,route)
             val action = recommendation.move?.let {
                 "ХОД: ряд ${it.row + 1}, колонка ${it.col + 1}"
             } ?: recommendation.wall?.let {
@@ -153,7 +153,7 @@ class ScreenCaptureService:Service() {
     override fun onDestroy(){display?.release();reader?.close();projection?.stop();textRecognizer.close();analysisExecutor.shutdownNow();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};adviceView?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
 }
 
-private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?)
+private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?,val walls:Set<com.fichitech.corridorcoach.engine.Wall>,val path:List<com.fichitech.corridorcoach.engine.Cell>)
 
 private class AdviceOverlayView(context:Context):View(context) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -167,26 +167,35 @@ private class AdviceOverlayView(context:Context):View(context) {
         val sy=height.toFloat()/resources.displayMetrics.heightPixels.coerceAtLeast(1)
         val left=h.left*sx; val top=h.top*sy
         val cw=(h.right-h.left)*sx/9f; val ch=(h.bottom-h.top)*sy/8f
-        val move=h.move
-        if(move!=null) {
-            val x=left+(move.col+0.5f)*cw
-            val y=top+move.row*ch
-            // Opaque pure blue is deliberately outside every analyzer marker/wall color class.
-            paint.style=Paint.Style.STROKE;paint.strokeWidth=6f;paint.color=Color.rgb(0,0,255)
-            canvas.drawCircle(x,y,minOf(cw,ch)*0.34f,paint)
-        } else {
-            val wall=h.wall ?: return
-            // Opaque pure blue is deliberately outside every analyzer marker/wall color class.
-            paint.style=Paint.Style.STROKE;paint.strokeWidth=10f;paint.strokeCap=Paint.Cap.ROUND;paint.color=Color.rgb(0,0,255)
+        fun drawWall(wall:com.fichitech.corridorcoach.engine.Wall,color:Int,stroke:Float) {
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=stroke;paint.strokeCap=Paint.Cap.ROUND;paint.color=color
             if(wall.orientation==com.fichitech.corridorcoach.engine.WallOrientation.HORIZONTAL) {
-                // Wall lies between two rows and spans the two columns.
                 val y=top+(wall.row+0.5f)*ch
                 canvas.drawLine(left+(wall.col+0.5f)*cw,y,left+(wall.col+1.5f)*cw,y,paint)
             } else {
-                // Wall lies between two columns and spans the two rows.
                 val x=left+(wall.col+0.5f)*cw
                 canvas.drawLine(x,top+(wall.row+0.5f)*ch,x,top+(wall.row+1.5f)*ch,paint)
             }
         }
+        // Existing detected walls are always visible in amber; the suggested
+        // new wall is blue and therefore visually distinct.
+        h.walls.forEach { drawWall(it,Color.rgb(255,145,35),8f) }
+        if(h.path.size>1) {
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=5f;paint.strokeCap=Paint.Cap.ROUND
+            paint.color=Color.rgb(30,235,180)
+            for(i in 0 until h.path.lastIndex) {
+                val a=h.path[i];val b=h.path[i+1]
+                canvas.drawLine(left+(a.col+0.5f)*cw,top+(a.row+0.5f)*ch,
+                    left+(b.col+0.5f)*cw,top+(b.row+0.5f)*ch,paint)
+            }
+        }
+        val move=h.move
+        if(move!=null) {
+            val x=left+(move.col+0.5f)*cw
+            val y=top+(move.row+0.5f)*ch
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=7f;paint.color=Color.rgb(0,0,255)
+            canvas.drawCircle(x,y,minOf(cw,ch)*0.34f,paint)
+        }
+        h.wall?.let { drawWall(it,Color.rgb(0,0,255),12f) }
     }
 }
