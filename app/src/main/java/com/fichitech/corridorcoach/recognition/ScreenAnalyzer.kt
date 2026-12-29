@@ -98,8 +98,13 @@ object ScreenAnalyzer {
         // The colored goal bands run through the centers of rows 0 and 8,
         // so their distance contains EIGHT cell-to-cell intervals, not nine.
         val cellHeight = (bottom - top).toFloat() / 8f
-        if (cellHeight < 12f || cellWidth < 12f || cellHeight / cellWidth !in 0.55f..1.8f) {
-            return Result(false, 0, "Геометрия поля не похожа на сетку 9×9")
+        val cellAspect = cellHeight / cellWidth
+        // Screen captures can be scaled or letterboxed by Android/game layout.
+        // Reject only degenerate measurements; a strict near-square ratio here
+        // caused valid 9x9 boards to be discarded on some display aspect ratios.
+        if (cellHeight < 12f || cellWidth < 12f || cellAspect !in 0.35f..2.8f) {
+            val aspectText = String.format(java.util.Locale.US, "%.2f", cellAspect)
+            return Result(false, 0, "Геометрия 9×9 не подтверждена: шаг X=${cellWidth.toInt()}px, Y=${cellHeight.toInt()}px, Y/X=$aspectText")
         }
         val centersX = (0..8).map { (left + (it + 0.5f) * cellWidth).toInt() }
         val centersY = (0..8).map { (top + it * cellHeight).toInt() }
