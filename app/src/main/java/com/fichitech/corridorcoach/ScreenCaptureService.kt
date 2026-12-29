@@ -145,7 +145,7 @@ class ScreenCaptureService:Service() {
         analysisExecutor.execute {
         var hint:AdviceHint? = null
         val ownership = if (result.found) trackWallOwnership(result) else emptySet<com.fichitech.corridorcoach.engine.Wall>() to emptySet()
-        if (result.found) hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.first,ownership.second,emptyList())
+        if (result.found) hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.first,ownership.second,emptyList(),emptyList())
         val message = if (!result.found) {
             "Corridor Coach · поиск поля 9×9…\n${result.details}"
         } else if (result.isMyTurn != true) {
@@ -165,7 +165,8 @@ class ScreenCaptureService:Service() {
             )
             val recommendation = GameEngine.recommend(state)
             val route = GameEngine.shortestPath(state, state.me, state.myGoalRow, state.opponent)
-            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall,ownership.first,ownership.second,route)
+            val opponentRoute = GameEngine.shortestPath(state, state.opponent, state.opponentGoalRow, state.me)
+            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall,ownership.first,ownership.second,route,opponentRoute)
             val action = recommendation.move?.let {
                 "ХОД: ряд ${it.row + 1}, колонка ${it.col + 1}"
             } ?: recommendation.wall?.let {
@@ -186,7 +187,7 @@ class ScreenCaptureService:Service() {
     override fun onDestroy(){display?.release();reader?.close();projection?.stop();textRecognizer.close();analysisExecutor.shutdownNow();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};adviceView?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
 }
 
-private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?,val walls:Set<com.fichitech.corridorcoach.engine.Wall>,val opponentWalls:Set<com.fichitech.corridorcoach.engine.Wall>,val path:List<com.fichitech.corridorcoach.engine.Cell>)
+private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?,val walls:Set<com.fichitech.corridorcoach.engine.Wall>,val opponentWalls:Set<com.fichitech.corridorcoach.engine.Wall>,val path:List<com.fichitech.corridorcoach.engine.Cell>,val opponentPath:List<com.fichitech.corridorcoach.engine.Cell>)
 
 private class AdviceOverlayView(context:Context):View(context) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -214,15 +215,20 @@ private class AdviceOverlayView(context:Context):View(context) {
         // new wall is blue and therefore visually distinct.
         h.walls.forEach { drawWall(it,Color.rgb(255,145,35),8f) }
         h.opponentWalls.forEach { drawWall(it,Color.rgb(235,55,65),10f) }
-        if(h.path.size>1) {
-            paint.style=Paint.Style.STROKE;paint.strokeWidth=5f;paint.strokeCap=Paint.Cap.ROUND
-            paint.color=Color.rgb(30,235,180)
-            for(i in 0 until h.path.lastIndex) {
-                val a=h.path[i];val b=h.path[i+1]
+        // Draw both shortest routes from the same board snapshot. Green is our
+        // route to the top; orange is the opponent route to the bottom.
+        fun drawRoute(path:List<com.fichitech.corridorcoach.engine.Cell>,color:Int,stroke:Float) {
+            if(path.size<2) return
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=stroke;paint.strokeCap=Paint.Cap.ROUND
+            paint.color=color
+            for(i in 0 until path.lastIndex) {
+                val a=path[i];val b=path[i+1]
                 canvas.drawLine(left+(a.col+0.5f)*cw,top+(a.row+0.5f)*ch,
                     left+(b.col+0.5f)*cw,top+(b.row+0.5f)*ch,paint)
             }
         }
+        drawRoute(h.opponentPath,Color.rgb(255,155,45),4f)
+        drawRoute(h.path,Color.rgb(30,235,180),6f)
         val move=h.move
         if(move!=null) {
             val x=left+(move.col+0.5f)*cw
