@@ -200,15 +200,16 @@ private class AdviceOverlayView(context:Context):View(context) {
         val sx=width.toFloat()/resources.displayMetrics.widthPixels.coerceAtLeast(1)
         val sy=height.toFloat()/resources.displayMetrics.heightPixels.coerceAtLeast(1)
         val left=h.left*sx; val top=h.top*sy
-        val cw=(h.right-h.left)*sx/9f; val ch=(h.bottom-h.top)*sy/9f
+        val cw=(h.right-h.left)*sx/9f; // top/bottom are the centers of the first/last rows: eight intervals.
+        val ch=(h.bottom-h.top)*sy/8f
         fun drawWall(wall:com.fichitech.corridorcoach.engine.Wall,color:Int,stroke:Float) {
             paint.style=Paint.Style.STROKE;paint.strokeWidth=stroke;paint.strokeCap=Paint.Cap.ROUND;paint.color=color
             if(wall.orientation==com.fichitech.corridorcoach.engine.WallOrientation.HORIZONTAL) {
-                val y=top+(wall.row+1f)*ch
+                val y=top+(wall.row+0.5f)*ch
                 canvas.drawLine(left+(wall.col+0.5f)*cw,y,left+(wall.col+1.5f)*cw,y,paint)
             } else {
                 val x=left+(wall.col+1f)*cw
-                canvas.drawLine(x,top+(wall.row+0.5f)*ch,x,top+(wall.row+1.5f)*ch,paint)
+                canvas.drawLine(x,top+wall.row*ch,x,top+(wall.row+1f)*ch,paint)
             }
         }
         // Existing detected walls are always visible in amber; the suggested
@@ -223,8 +224,8 @@ private class AdviceOverlayView(context:Context):View(context) {
             paint.color=color
             for(i in 0 until path.lastIndex) {
                 val a=path[i];val b=path[i+1]
-                canvas.drawLine(left+(a.col+0.5f)*cw,top+(a.row+0.5f)*ch,
-                    left+(b.col+0.5f)*cw,top+(b.row+0.5f)*ch,paint)
+                canvas.drawLine(left+(a.col+0.5f)*cw,top+a.row*ch,
+                    left+(b.col+0.5f)*cw,top+b.row*ch,paint)
             }
         }
         drawRoute(h.opponentPath,Color.rgb(255,155,45),4f)
@@ -232,7 +233,7 @@ private class AdviceOverlayView(context:Context):View(context) {
         val move=h.move
         if(move!=null) {
             val x=left+(move.col+0.5f)*cw
-            val y=top+(move.row+0.5f)*ch
+            val y=top+move.row*ch
             paint.style=Paint.Style.STROKE;paint.strokeWidth=7f;paint.color=Color.rgb(0,0,255)
             canvas.drawCircle(x,y,minOf(cw,ch)*0.34f,paint)
         }
