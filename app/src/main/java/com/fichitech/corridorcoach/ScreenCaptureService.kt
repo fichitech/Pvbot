@@ -200,14 +200,14 @@ private class AdviceOverlayView(context:Context):View(context) {
         val sx=width.toFloat()/resources.displayMetrics.widthPixels.coerceAtLeast(1)
         val sy=height.toFloat()/resources.displayMetrics.heightPixels.coerceAtLeast(1)
         val left=h.left*sx; val top=h.top*sy
-        val cw=(h.right-h.left)*sx/9f; val ch=(h.bottom-h.top)*sy/8f
+        val cw=(h.right-h.left)*sx/9f; val ch=(h.bottom-h.top)*sy/9f
         fun drawWall(wall:com.fichitech.corridorcoach.engine.Wall,color:Int,stroke:Float) {
             paint.style=Paint.Style.STROKE;paint.strokeWidth=stroke;paint.strokeCap=Paint.Cap.ROUND;paint.color=color
             if(wall.orientation==com.fichitech.corridorcoach.engine.WallOrientation.HORIZONTAL) {
-                val y=top+(wall.row+0.5f)*ch
+                val y=top+(wall.row+1f)*ch
                 canvas.drawLine(left+(wall.col+0.5f)*cw,y,left+(wall.col+1.5f)*cw,y,paint)
             } else {
-                val x=left+(wall.col+0.5f)*cw
+                val x=left+(wall.col+1f)*cw
                 canvas.drawLine(x,top+(wall.row+0.5f)*ch,x,top+(wall.row+1.5f)*ch,paint)
             }
         }
