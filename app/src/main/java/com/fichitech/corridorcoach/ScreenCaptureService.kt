@@ -164,7 +164,8 @@ class ScreenCaptureService:Service() {
                 opponentWallsLeft = lastOpponentWallsLeft ?: 0
             )
             val recommendation = GameEngine.recommend(state)
-            val route = GameEngine.shortestPath(state, state.me, state.myGoalRow, state.opponent)\n            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall,result.walls,route)
+            val route = GameEngine.shortestPath(state, state.me, state.myGoalRow, state.opponent)
+            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall,ownership.first,ownership.second,route)
             val action = recommendation.move?.let {
                 "ХОД: ряд ${it.row + 1}, колонка ${it.col + 1}"
             } ?: recommendation.wall?.let {
