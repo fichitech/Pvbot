@@ -42,6 +42,8 @@ class ScreenCaptureService:Service() {
     @Volatile private var lastMyWallsLeft:Int?=null
     @Volatile private var lastOpponentWallsLeft:Int?=null
     @Volatile private var lastObservation:ScreenAnalyzer.Result?=null
+    // Keep the last valid drawing when board detection briefly fails.
+    @Volatile private var lastValidHint:AdviceHint?=null
     private val wallOwnershipLock=Any()
     private var lastTrackedResult:ScreenAnalyzer.Result?=null
     private var previousTurn:Boolean?=null
@@ -58,7 +60,7 @@ class ScreenCaptureService:Service() {
     private val analysisExecutor=Executors.newSingleThreadExecutor()
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
-        lastMyWallsLeft=null; lastOpponentWallsLeft=null; lastObservation=null
+        lastMyWallsLeft=null; lastOpponentWallsLeft=null; lastObservation=null; lastValidHint=null
         synchronized(wallOwnershipLock) {
             lastTrackedResult=null; previousTurn=null; pendingWallHits.clear(); knownWalls.clear()
             myPlacedWalls.clear(); opponentPlacedWalls.clear(); unattributedWalls.clear()
@@ -134,9 +136,8 @@ class ScreenCaptureService:Service() {
         val unknown:Set<com.fichitech.corridorcoach.engine.Wall>
     )
 
-    // Quoridor walls are permanent, but transient animation artifacts are not.
-    // Require a candidate in THREE consecutive captured frames; a single missed
-    // frame resets its pending evidence. Only then add it to the session board.
+    // A wall is confirmed after three independent observations. Missed frames
+    // do not erase accumulated evidence: animation can hide a plank temporarily.
     private fun trackWallOwnership(result:ScreenAnalyzer.Result):WallOwnershipSnapshot =
         synchronized(wallOwnershipLock) {
             if(lastTrackedResult === result) {
@@ -146,9 +147,7 @@ class ScreenCaptureService:Service() {
                 )
             }
             val oldTurn=previousTurn
-            // Never remove a confirmed wall because of a temporary recognition miss.
-            // In Quoridor a placed wall stays on the board until the game/session ends.
-            pendingWallHits.keys.retainAll(result.walls)
+            // Keep pending evidence across missed frames; only confirmed walls are permanent.
             val newlyConfirmed=mutableSetOf<com.fichitech.corridorcoach.engine.Wall>()
             for(wall in result.walls) {
                 if(wall in knownWalls) continue
@@ -210,6 +209,13 @@ class ScreenCaptureService:Service() {
                 result.myMarkers.singleOrNull()?.cell, result.opponentMarkers.singleOrNull()?.cell,
                 emptyList(), emptyList()
             )
+        }
+        // A brief loss of board bounds must not clear the overlay. Keep drawing
+        // the last valid board snapshot until a new valid frame replaces it.
+        if (result.found) {
+            if (hint != null) lastValidHint = hint
+        } else {
+            hint = lastValidHint
         }
         val message = if (!result.found) {
             "Corridor Coach · поиск поля 9×9…\n${boardDetails}"
