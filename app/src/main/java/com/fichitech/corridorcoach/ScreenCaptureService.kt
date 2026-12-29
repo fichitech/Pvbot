@@ -16,6 +16,9 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
 import com.fichitech.corridorcoach.recognition.ScreenAnalyzer
+import com.fichitech.corridorcoach.engine.GameState
+import com.fichitech.corridorcoach.engine.GameEngine
+import com.fichitech.corridorcoach.engine.WallOrientation
 
 class ScreenCaptureService:Service() {
     private var projection:MediaProjection?=null
@@ -53,8 +56,30 @@ class ScreenCaptureService:Service() {
         try { window?.addView(v,params) } catch (_:Exception) {}
     }
     private fun updateOverlay(result:ScreenAnalyzer.Result) {
-        val message=if(result.found) "Поле 9×9 обнаружено\nУверенность: ${result.confidence}%\n${result.details}\nРаспознавание фишек и стен в разработке" else "Ищу поле 9×9…\n${result.details}"
-        overlay?.post { overlay?.text=message }
+        val message = if (!result.found) {
+            "Corridor Coach · поиск поля 9×9…\\n${result.details}"
+        } else if (result.myMarkers.size != 1 || result.opponentMarkers.size != 1) {
+            "Поле найдено · ${result.confidence}%\\n${result.details}\\nНеоднозначно определены фишки — подсказка пока не рассчитывается."
+        } else {
+            val state = GameState(
+                me = result.myMarkers.single().cell,
+                opponent = result.opponentMarkers.single().cell,
+                walls = result.walls,
+                myWallsLeft = 10,
+                opponentWallsLeft = 10
+            )
+            val recommendation = GameEngine.recommend(state)
+            val action = recommendation.move?.let {
+                "ХОД: ряд ${it.row + 1}, колонка ${it.col + 1}"
+            } ?: recommendation.wall?.let {
+                val orientation = if (it.orientation == WallOrientation.HORIZONTAL) "горизонтальная" else "вертикальная"
+                "СТЕНА: ${orientation}, якорь ${it.row + 1},${it.col + 1} (если стены остались)"
+            } ?: "Нет безопасного хода"
+            "Поле распознано · ${result.confidence}%\\n${result.details}\\n" +
+                "Твой путь: ${recommendation.myDistance} · соперник: ${recommendation.opponentDistance}\\n" +
+                action + "\\n" + recommendation.reason
+        }
+        overlay?.post { overlay?.text = message }
     }
     private fun createChannel(){if(Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("capture","Screen analysis",NotificationManager.IMPORTANCE_LOW))}
     override fun onDestroy(){display?.release();reader?.close();projection?.stop();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
