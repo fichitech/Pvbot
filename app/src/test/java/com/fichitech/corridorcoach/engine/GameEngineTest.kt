@@ -82,6 +82,26 @@ class GameEngineTest {
         assertTrue(moves.contains(Cell(0, 5)))
     }
 
+    @Test fun bothPlayersRoutesReachTheirOwnGoalsWithSharedWalls() {
+        val state = GameState(
+            me = Cell(7, 4),
+            opponent = Cell(1, 4),
+            walls = setOf(
+                Wall(4, 3, WallOrientation.HORIZONTAL),
+                Wall(2, 5, WallOrientation.VERTICAL)
+            )
+        )
+        val myPath = GameEngine.shortestPath(state, state.me, state.myGoalRow, state.opponent)
+        val opponentPath = GameEngine.shortestPath(state, state.opponent, state.opponentGoalRow, state.me)
+
+        assertTrue(myPath.isNotEmpty())
+        assertTrue(opponentPath.isNotEmpty())
+        assertEquals(state.myGoalRow, myPath.last().row)
+        assertEquals(state.opponentGoalRow, opponentPath.last().row)
+        assertEquals(myPath.size - 1, GameEngine.distance(state, state.me, state.myGoalRow, state.opponent))
+        assertEquals(opponentPath.size - 1, GameEngine.distance(state, state.opponent, state.opponentGoalRow, state.me))
+    }
+
     @Test fun recommendationAlwaysHasAnAction() {
         val r = GameEngine.recommend(GameState())
         assertTrue(r.move != null || r.wall != null)
