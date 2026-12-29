@@ -29,6 +29,35 @@ class GameEngineTest {
         assertFalse(GameEngine.legalWall(s.copy(walls = setOf(wall)), wall))
     }
 
+
+    @Test fun playerCanJumpStraightOverAdjacentOpponent() {
+        val state = GameState(me = Cell(4, 4), opponent = Cell(3, 4))
+        val moves = GameEngine.legalMoves(state, state.me, state.opponent)
+        assertTrue(moves.contains(Cell(2, 4)))
+        assertFalse(moves.contains(state.opponent))
+        assertFalse(moves.contains(Cell(3, 5)))
+    }
+
+    @Test fun playerCanJumpSidewaysWhenStraightJumpIsBlockedByWall() {
+        val state = GameState(
+            me = Cell(4, 4),
+            opponent = Cell(3, 4),
+            walls = setOf(Wall(2, 3, WallOrientation.HORIZONTAL))
+        )
+        val moves = GameEngine.legalMoves(state, state.me, state.opponent)
+        assertFalse(moves.contains(Cell(2, 4)))
+        assertTrue(moves.contains(Cell(3, 3)))
+        assertTrue(moves.contains(Cell(3, 5)))
+    }
+
+    @Test fun playerCannotMoveDiagonallyWithoutOpponentJump() {
+        val state = GameState(me = Cell(4, 4), opponent = Cell(0, 0))
+        val moves = GameEngine.legalMoves(state, state.me, state.opponent)
+        assertEquals(4, moves.size)
+        assertFalse(moves.contains(Cell(3, 3)))
+        assertFalse(moves.contains(Cell(5, 5)))
+    }
+
     @Test fun recommendationAlwaysHasAnAction() {
         val r = GameEngine.recommend(GameState())
         assertTrue(r.move != null || r.wall != null)
