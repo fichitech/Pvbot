@@ -16,7 +16,11 @@ object ScreenAnalyzer {
         val myMarkers: List<Marker> = emptyList(),
         val opponentMarkers: List<Marker> = emptyList(),
         val walls: Set<Wall> = emptySet(),
-        val isMyTurn: Boolean? = null
+        val isMyTurn: Boolean? = null,
+        val boardLeft: Int = 0,
+        val boardTop: Int = 0,
+        val boardRight: Int = 0,
+        val boardBottom: Int = 0
     )
 
     fun analyze(image: Image): Result {
@@ -171,6 +175,6 @@ object ScreenAnalyzer {
 
         val confidence = min(96, 55 + min(greenBest, orangeBest) * 100 / max(1, width) / 2)
         val details = "Сетка 9×9 локализована; найдено стен: ${detectedWalls.size}; бирюзовых маркеров: ${myMarkers.size}; золотых: ${opponentMarkers.size}"
-        return Result(true, confidence, details, myMarkers, opponentMarkers, detectedWalls, isMyTurn)
+        return Result(true, confidence, details, myMarkers, opponentMarkers, detectedWalls, isMyTurn, left, top, right, bottom)
     }
 }
