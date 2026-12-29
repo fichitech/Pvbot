@@ -86,10 +86,10 @@ class ScreenCaptureService:Service() {
     private fun showOverlay(text:String) {
         if(!android.provider.Settings.canDrawOverlays(this)) return
         window=getSystemService(WINDOW_SERVICE) as WindowManager
-        val v=TextView(this).apply { this.text=text; setTextColor(Color.WHITE); setBackgroundColor(0xDD17212B.toInt()); textSize=13f; setPadding(18,12,18,12) }
+        val v=TextView(this).apply { this.text=text; setTextColor(Color.WHITE); setBackgroundColor(0xDD17212B.toInt()); textSize=11f; maxLines=4; ellipsize=android.text.TextUtils.TruncateAt.END; maxWidth=(resources.displayMetrics.density*240f).toInt(); setPadding(12,8,12,8) }
         overlay=v
         val type=if(Build.VERSION.SDK_INT>=26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
-        val params=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,type,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT).apply { gravity=Gravity.TOP or Gravity.END; x=12; y=120 }
+        val params=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,type,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT).apply { gravity=Gravity.TOP or Gravity.END; x=8; y=8 }
         try { window?.addView(v,params) } catch (_:Exception) {}
         val hint=AdviceOverlayView(this)
         adviceView=hint
@@ -145,7 +145,7 @@ class ScreenCaptureService:Service() {
                 "Твой путь: ${recommendation.myDistance} · соперник: ${recommendation.opponentDistance}\n" +
                 action + "\n" + recommendation.reason
         }
-        overlay?.post { overlay?.text = message }
+        overlay?.post { overlay?.text = message.lines().take(4).joinToString("\n") }
         adviceView?.post { adviceView?.setHint(hint) }
         }
     }
