@@ -281,11 +281,7 @@ private class AdviceOverlayView(context:Context):View(context) {
         h.walls.forEach { wall ->
             drawWall(wall,Color.rgb(205,210,220),9f)
             val centerX = left + (wall.col + 1f) * cw
-            val centerY = if (wall.orientation == com.fichitech.corridorcoach.engine.WallOrientation.HORIZONTAL) {
-                top + (wall.row + 0.5f) * ch
-            } else {
-                top + (wall.row + 1f) * ch
-            }
+            val centerY = top + (wall.row + 0.5f) * ch
             paint.style = Paint.Style.FILL
             paint.color = Color.argb(105, 255, 80, 170)
             canvas.drawCircle(centerX, centerY, minOf(cw, ch) * 0.055f, paint)
