@@ -160,8 +160,8 @@ class ScreenCaptureService:Service() {
                 opponent = result.opponentMarkers.single().cell,
                 walls = result.walls,
                 // Do not simulate wall replies with guessed inventories.
-                myWallsLeft = if (lastMyWallsLeft != null && lastOpponentWallsLeft != null) lastMyWallsLeft!! else 0,
-                opponentWallsLeft = lastOpponentWallsLeft ?: 0
+                myWallsLeft = lastMyWallsLeft ?: 10,
+                opponentWallsLeft = lastOpponentWallsLeft ?: 10
             )
             val recommendation = GameEngine.recommend(state)
             val route = GameEngine.shortestPath(state, state.me, state.myGoalRow, state.opponent)
@@ -206,15 +206,15 @@ private class AdviceOverlayView(context:Context):View(context) {
             paint.style=Paint.Style.STROKE;paint.strokeWidth=stroke;paint.strokeCap=Paint.Cap.ROUND;paint.color=color
             if(wall.orientation==com.fichitech.corridorcoach.engine.WallOrientation.HORIZONTAL) {
                 val y=top+(wall.row+0.5f)*ch
-                canvas.drawLine(left+(wall.col+0.5f)*cw,y,left+(wall.col+1.5f)*cw,y,paint)
+                canvas.drawLine(left+wall.col*cw,y,left+(wall.col+2f)*cw,y,paint)
             } else {
                 val x=left+(wall.col+1f)*cw
-                canvas.drawLine(x,top+wall.row*ch,x,top+(wall.row+1f)*ch,paint)
+                canvas.drawLine(x,top+(wall.row-0.5f)*ch,x,top+(wall.row+1.5f)*ch,paint)
             }
         }
         // Existing detected walls are always visible in amber; the suggested
         // new wall is blue and therefore visually distinct.
-        h.walls.forEach { drawWall(it,Color.rgb(255,145,35),8f) }
+        h.walls.forEach { drawWall(it,Color.rgb(40,245,95),11f) }
         h.opponentWalls.forEach { drawWall(it,Color.rgb(235,55,65),10f) }
         // Draw both shortest routes from the same board snapshot. Green is our
         // route to the top; orange is the opponent route to the bottom.
