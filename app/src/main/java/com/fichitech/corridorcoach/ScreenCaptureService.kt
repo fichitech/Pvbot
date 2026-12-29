@@ -132,9 +132,9 @@ class ScreenCaptureService:Service() {
         val unknown:Set<com.fichitech.corridorcoach.engine.Wall>
     )
 
-    // Walls never disappear in Quoridor. Confirm a new detection in two distinct
-    // captured frames, then keep it for the whole session. Attribute it only when
-    // a reliable turn transition brackets its appearance; otherwise keep neutral.
+    // Quoridor walls are permanent, but transient animation artifacts are not.
+    // Require a candidate in THREE consecutive captured frames; a single missed
+    // frame resets its pending evidence. Only then add it to the session board.
     private fun trackWallOwnership(result:ScreenAnalyzer.Result):WallOwnershipSnapshot =
         synchronized(wallOwnershipLock) {
             if(lastTrackedResult === result) {
@@ -144,12 +144,13 @@ class ScreenCaptureService:Service() {
                 )
             }
             val oldTurn=previousTurn
+            pendingWallHits.keys.retainAll(result.walls)
             val newlyConfirmed=mutableSetOf<com.fichitech.corridorcoach.engine.Wall>()
             for(wall in result.walls) {
                 if(wall in knownWalls) continue
                 val hits=(pendingWallHits[wall] ?: 0)+1
                 pendingWallHits[wall]=hits
-                if(hits>=2) newlyConfirmed.add(wall)
+                if(hits>=3) newlyConfirmed.add(wall)
             }
             for(wall in newlyConfirmed) {
                 knownWalls.add(wall)
