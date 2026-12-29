@@ -119,21 +119,21 @@ object ScreenAnalyzer {
         for (row in 0..7) for (col in 0..7) {
             var horizontalWood = 0; var horizontalSamples = 0
             val boundaryY = ((centersY[row] + centersY[row + 1]) / 2f).toInt()
-            for (x in centersX[col]..centersX[col + 1] step 2) for (dy in -3..3 step 3) {
+            for (x in max(0, (centersX[col] - cellWidth / 2f).toInt())..min(width - 1, (centersX[col + 1] + cellWidth / 2f).toInt()) step 2) for (dy in -3..3 step 3) {
                 horizontalSamples++
                 if (wood(rgb(x, boundaryY + dy))) horizontalWood++
             }
-            if (horizontalSamples > 0 && horizontalWood.toFloat() / horizontalSamples > 0.34f) {
+            if (horizontalSamples > 0 && horizontalWood.toFloat() / horizontalSamples > 0.62f) {
                 detectedWalls += Wall(row, col, WallOrientation.HORIZONTAL)
             }
 
             var verticalWood = 0; var verticalSamples = 0
             val boundaryX = ((centersX[col] + centersX[col + 1]) / 2f).toInt()
-            for (y in centersY[row]..centersY[row + 1] step 2) for (dx in -3..3 step 3) {
+            for (y in max(0, (centersY[row] - cellHeight / 2f).toInt())..min(height - 1, (centersY[row + 1] + cellHeight / 2f).toInt()) step 2) for (dx in -3..3 step 3) {
                 verticalSamples++
                 if (wood(rgb(boundaryX + dx, y))) verticalWood++
             }
-            if (verticalSamples > 0 && verticalWood.toFloat() / verticalSamples > 0.34f) {
+            if (verticalSamples > 0 && verticalWood.toFloat() / verticalSamples > 0.62f) {
                 detectedWalls += Wall(row, col, WallOrientation.VERTICAL)
             }
         }
