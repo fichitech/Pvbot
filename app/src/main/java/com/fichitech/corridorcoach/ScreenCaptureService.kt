@@ -187,9 +187,9 @@ class ScreenCaptureService:Service() {
             )
             val persistentMyRoute = GameEngine.shortestPath(routeState, routeState.me, routeState.myGoalRow, routeState.opponent)
             val persistentOpponentRoute = GameEngine.shortestPath(routeState, routeState.opponent, routeState.opponentGoalRow, routeState.me)
-            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.mine,ownership.opponent,ownership.unknown,persistentMyRoute,persistentOpponentRoute)
+            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.mine,ownership.opponent,ownership.unknown,result.myMarkers.single().cell,result.opponentMarkers.single().cell,persistentMyRoute,persistentOpponentRoute)
         } else if (result.found) {
-            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.mine,ownership.opponent,ownership.unknown,emptyList(),emptyList())
+            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.mine,ownership.opponent,ownership.unknown,result.myMarkers.singleOrNull()?.cell,result.opponentMarkers.singleOrNull()?.cell,emptyList(),emptyList())
         }
         val message = if (!result.found) {
             "Corridor Coach · поиск поля 9×9…\n${boardDetails}"
@@ -211,7 +211,7 @@ class ScreenCaptureService:Service() {
             val recommendation = GameEngine.recommend(state)
             val route = GameEngine.shortestPath(state, state.me, state.myGoalRow, state.opponent)
             val opponentRoute = GameEngine.shortestPath(state, state.opponent, state.opponentGoalRow, state.me)
-            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall,ownership.mine,ownership.opponent,ownership.unknown,route,opponentRoute)
+            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall,ownership.mine,ownership.opponent,ownership.unknown,result.myMarkers.single().cell,result.opponentMarkers.single().cell,route,opponentRoute)
             val action = recommendation.move?.let {
                 "ХОД: ряд ${it.row + 1}, колонка ${it.col + 1}"
             } ?: recommendation.wall?.let {
@@ -232,7 +232,7 @@ class ScreenCaptureService:Service() {
     override fun onDestroy(){display?.release();reader?.close();projection?.stop();textRecognizer.close();analysisExecutor.shutdownNow();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};adviceView?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
 }
 
-private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?,val walls:Set<com.fichitech.corridorcoach.engine.Wall>,val opponentWalls:Set<com.fichitech.corridorcoach.engine.Wall>,val unknownWalls:Set<com.fichitech.corridorcoach.engine.Wall>,val path:List<com.fichitech.corridorcoach.engine.Cell>,val opponentPath:List<com.fichitech.corridorcoach.engine.Cell>)
+private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?,val walls:Set<com.fichitech.corridorcoach.engine.Wall>,val opponentWalls:Set<com.fichitech.corridorcoach.engine.Wall>,val unknownWalls:Set<com.fichitech.corridorcoach.engine.Wall>,val myPawn:com.fichitech.corridorcoach.engine.Cell?,val opponentPawn:com.fichitech.corridorcoach.engine.Cell?,val path:List<com.fichitech.corridorcoach.engine.Cell>,val opponentPath:List<com.fichitech.corridorcoach.engine.Cell>)
 
 private class AdviceOverlayView(context:Context):View(context) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -291,6 +291,29 @@ private class AdviceOverlayView(context:Context):View(context) {
         }
         drawRoute(h.opponentPath,Color.rgb(255,155,45),4f)
         drawRoute(h.path,Color.rgb(55,190,75),6f)
+
+        // High-contrast pawn markers make recognition and player assignment
+        // explicit even when one of the route calculations has no solution.
+        fun drawPawnMarker(cell:com.fichitech.corridorcoach.engine.Cell?, fillColor:Int) {
+            if(cell==null || cell.row !in 0..8 || cell.col !in 0..8) return
+            val x=left+(cell.col+0.5f)*cw
+            val y=top+cell.row*ch
+            val radius=minOf(cw,ch)*0.19f
+            paint.style=Paint.Style.FILL
+            paint.color=Color.argb(220, 15, 20, 28)
+            canvas.drawCircle(x,y,radius*1.35f,paint)
+            paint.color=fillColor
+            canvas.drawCircle(x,y,radius,paint)
+            paint.style=Paint.Style.STROKE
+            paint.strokeWidth=maxOf(2f, minOf(cw,ch)*0.035f)
+            paint.color=Color.WHITE
+            canvas.drawCircle(x,y,radius,paint)
+            paint.style=Paint.Style.FILL
+            paint.color=Color.WHITE
+            canvas.drawCircle(x,y,radius*0.22f,paint)
+        }
+        drawPawnMarker(h.myPawn,Color.WHITE)
+        drawPawnMarker(h.opponentPawn,Color.rgb(255,80,170))
         val move=h.move
         if(move!=null) {
             val x=left+(move.col+0.5f)*cw
