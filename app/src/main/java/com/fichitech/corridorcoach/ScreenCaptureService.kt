@@ -13,6 +13,10 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
+import android.view.View
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.view.WindowManager
 import android.widget.TextView
 import com.fichitech.corridorcoach.recognition.ScreenAnalyzer
@@ -30,6 +34,7 @@ class ScreenCaptureService:Service() {
     private var reader:ImageReader?=null
     private var display:VirtualDisplay?=null
     private var overlay:TextView?=null
+    private var adviceView:AdviceOverlayView?=null
     private var window:WindowManager?=null
     private var lastAnalysisAt=0L
     private var lastOcrAt=0L
@@ -86,6 +91,10 @@ class ScreenCaptureService:Service() {
         val type=if(Build.VERSION.SDK_INT>=26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,type,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT).apply { gravity=Gravity.TOP or Gravity.END; x=12; y=120 }
         try { window?.addView(v,params) } catch (_:Exception) {}
+        val hint=AdviceOverlayView(this)
+        adviceView=hint
+        val hintParams=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT,type,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT)
+        try { window?.addView(hint,hintParams) } catch (_:Exception) {}
     }
     private fun updateWallCounters(recognized:Text, frameWidth:Int, frameHeight:Int) {
         var my:Int?=null
@@ -104,6 +113,7 @@ class ScreenCaptureService:Service() {
 
     private fun updateOverlay(result:ScreenAnalyzer.Result) {
         analysisExecutor.execute {
+        var hint:AdviceHint? = null
         val message = if (!result.found) {
             "Corridor Coach · поиск поля 9×9…\n${result.details}"
         } else if (result.isMyTurn == false) {
@@ -119,6 +129,7 @@ class ScreenCaptureService:Service() {
                 opponentWallsLeft = lastOpponentWallsLeft ?: 0
             )
             val recommendation = GameEngine.recommend(state)
+            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall)
             val action = recommendation.move?.let {
                 "ХОД: ряд ${it.row + 1}, колонка ${it.col + 1}"
             } ?: recommendation.wall?.let {
@@ -131,8 +142,45 @@ class ScreenCaptureService:Service() {
                 action + "\n" + recommendation.reason
         }
         overlay?.post { overlay?.text = message }
+        adviceView?.post { adviceView?.setHint(hint) }
         }
     }
     private fun createChannel(){if(Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("capture","Screen analysis",NotificationManager.IMPORTANCE_LOW))}
-    override fun onDestroy(){display?.release();reader?.close();projection?.stop();textRecognizer.close();analysisExecutor.shutdownNow();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
+    override fun onDestroy(){display?.release();reader?.close();projection?.stop();textRecognizer.close();analysisExecutor.shutdownNow();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};adviceView?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
+}
+
+private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?)
+
+private class AdviceOverlayView(context:Context):View(context) {
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+    @Volatile private var hint:AdviceHint?=null
+    fun setHint(value:AdviceHint?){hint=value;invalidate()}
+    override fun onDraw(canvas:Canvas) {
+        super.onDraw(canvas)
+        val h=hint ?: return
+        if(h.right<=h.left || h.bottom<=h.top) return
+        val sx=width.toFloat()/resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        val sy=height.toFloat()/resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        val left=h.left*sx; val top=h.top*sy
+        val cw=(h.right-h.left)*sx/9f; val ch=(h.bottom-h.top)*sy/8f
+        val move=h.move
+        if(move!=null) {
+            val x=left+(move.col+0.5f)*cw
+            val y=top+move.row*ch
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=6f;paint.color=Color.rgb(80,255,190)
+            canvas.drawCircle(x,y,minOf(cw,ch)*0.34f,paint)
+            paint.style=Paint.Style.FILL;paint.color=0x5530FFB0
+            canvas.drawCircle(x,y,minOf(cw,ch)*0.27f,paint)
+        } else {
+            val wall=h.wall ?: return
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=10f;paint.strokeCap=Paint.Cap.ROUND;paint.color=Color.rgb(255,190,55)
+            if(wall.orientation==com.fichitech.corridorcoach.engine.WallOrientation.HORIZONTAL) {
+                val y=top+(wall.row+1)*ch
+                canvas.drawLine(left+wall.col*cw,y,left+(wall.col+2)*cw,y,paint)
+            } else {
+                val x=left+(wall.col+1)*cw
+                canvas.drawLine(x,top+wall.row*ch,x,top+(wall.row+2)*ch,paint)
+            }
+        }
+    }
 }
