@@ -145,6 +145,7 @@ class ScreenCaptureService:Service() {
         analysisExecutor.execute {
         var hint:AdviceHint? = null
         val ownership = if (result.found) trackWallOwnership(result) else emptySet<com.fichitech.corridorcoach.engine.Wall>() to emptySet()
+        if (result.found) hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.first,ownership.second,emptyList())
         val message = if (!result.found) {
             "Corridor Coach · поиск поля 9×9…\n${result.details}"
         } else if (result.isMyTurn != true) {
