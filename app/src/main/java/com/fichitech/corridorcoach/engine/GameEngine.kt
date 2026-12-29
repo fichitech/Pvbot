@@ -168,7 +168,10 @@ object GameEngine {
         var bestWallScore = Int.MIN_VALUE
         val shortlist = candidates.sortedByDescending { it.immediateScore }.take(8)
         for (candidate in shortlist) {
-            val replyPenalty = opponentReplyPenalty(candidate.after, candidate.mine, candidate.theirs)
+            val rawReplyPenalty = opponentReplyPenalty(candidate.after, candidate.mine, candidate.theirs)
+            // A possible future reply should temper a wall, not erase every
+            // useful immediate block. Keep at least half of its proven value.
+            val replyPenalty = rawReplyPenalty.coerceAtMost(maxOf(0, candidate.immediateScore / 2))
             val adjustedScore = candidate.immediateScore - replyPenalty
             if (adjustedScore > bestWallScore) {
                 bestWallScore = adjustedScore
@@ -176,8 +179,11 @@ object GameEngine {
             }
         }
 
-        val shouldPlaceWall = bestWall != null && bestWallScore > 0 &&
-            (opponentDistance <= myDistance + 2 || bestWallScore >= 4)
+        // Recommend a wall when it creates a real route advantage and the
+        // opponent is close enough for that delay to matter. The best legal
+        // move remains the fallback when no wall improves the race.
+        val shouldPlaceWall = bestWall != null && bestWallScore >= 2 &&
+            (opponentDistance <= myDistance + 3 || bestWallScore >= 6)
         return if (shouldPlaceWall) {
             Recommendation(null, bestWall, myDistance, opponentDistance, bestWallScore,
                 "Поставь стену: проверен ответ соперника следующей стеной, твой путь остаётся открытым.")
