@@ -171,13 +171,13 @@ private class AdviceOverlayView(context:Context):View(context) {
         if(move!=null) {
             val x=left+(move.col+0.5f)*cw
             val y=top+move.row*ch
-            // Use saturated blue, not the teal marker colour: MediaProjection may capture this overlay on the next frame.\n            paint.style=Paint.Style.STROKE;paint.strokeWidth=6f;paint.color=Color.rgb(35,105,255)
+            // Opaque pure blue is deliberately outside every analyzer marker/wall color class.
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=6f;paint.color=Color.rgb(0,0,255)
             canvas.drawCircle(x,y,minOf(cw,ch)*0.34f,paint)
-            paint.style=Paint.Style.FILL;paint.color=0x55376BFF
-            canvas.drawCircle(x,y,minOf(cw,ch)*0.27f,paint)
         } else {
             val wall=h.wall ?: return
-            // Keep the suggestion outside the analyzer brown/gold colour classes to avoid self-detection.\n            paint.style=Paint.Style.STROKE;paint.strokeWidth=10f;paint.strokeCap=Paint.Cap.ROUND;paint.color=Color.rgb(45,105,255)
+            // Opaque pure blue is deliberately outside every analyzer marker/wall color class.
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=10f;paint.strokeCap=Paint.Cap.ROUND;paint.color=Color.rgb(0,0,255)
             if(wall.orientation==com.fichitech.corridorcoach.engine.WallOrientation.HORIZONTAL) {
                 // Wall lies between two rows and spans the two columns.
                 val y=top+(wall.row+0.5f)*ch
