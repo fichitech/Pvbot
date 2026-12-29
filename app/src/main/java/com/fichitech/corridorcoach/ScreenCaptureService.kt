@@ -175,7 +175,22 @@ class ScreenCaptureService:Service() {
         val boardDetails = if (result.found)
             "Сетка 9×9; стен в модели: ${ownership.all.size} (распознано в кадре: ${result.walls.size}); фишки: ${result.myMarkers.size}/${result.opponentMarkers.size}"
             else result.details
-        if (result.found) hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.mine,ownership.opponent,ownership.unknown,emptyList(),emptyList())
+        // Routes are a persistent visual aid and do not depend on whose turn it is.
+        // Calculate them whenever both pawns are unambiguous; recommendations remain turn-gated.
+        if (result.found && result.myMarkers.size == 1 && result.opponentMarkers.size == 1) {
+            val routeState = GameState(
+                me = result.myMarkers.single().cell,
+                opponent = result.opponentMarkers.single().cell,
+                walls = ownership.all,
+                myWallsLeft = lastMyWallsLeft ?: 10,
+                opponentWallsLeft = lastOpponentWallsLeft ?: 10
+            )
+            val persistentMyRoute = GameEngine.shortestPath(routeState, routeState.me, routeState.myGoalRow, routeState.opponent)
+            val persistentOpponentRoute = GameEngine.shortestPath(routeState, routeState.opponent, routeState.opponentGoalRow, routeState.me)
+            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.mine,ownership.opponent,ownership.unknown,persistentMyRoute,persistentOpponentRoute)
+        } else if (result.found) {
+            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,null,null,ownership.mine,ownership.opponent,ownership.unknown,emptyList(),emptyList())
+        }
         val message = if (!result.found) {
             "Corridor Coach · поиск поля 9×9…\n${boardDetails}"
         } else if (result.isMyTurn != true) {
@@ -250,10 +265,17 @@ private class AdviceOverlayView(context:Context):View(context) {
         h.unknownWalls.forEach { drawWall(it,Color.rgb(205,210,220),8f) }
         // Draw both shortest routes from the same board snapshot. Green is our
         // route to the top; orange is the opponent route to the bottom.
+        // Draw the complete playable-area contour, including the half-cell margins
+        // around the first and last pawn rows. The route endpoints remain on goal centers.
+        paint.style=Paint.Style.STROKE
+        paint.strokeWidth=2f
+        paint.color=Color.argb(105, 220, 230, 238)
+        canvas.drawRect(left, top-ch*0.5f, left+9f*cw, top+8.5f*ch, paint)
+
         fun drawRoute(path:List<com.fichitech.corridorcoach.engine.Cell>,color:Int,stroke:Float) {
             if(path.size<2) return
             paint.style=Paint.Style.STROKE;paint.strokeWidth=stroke;paint.strokeCap=Paint.Cap.ROUND
-            paint.color=color
+            paint.color=Color.argb(105, Color.red(color), Color.green(color), Color.blue(color))
             for(i in 0 until path.lastIndex) {
                 val a=path[i];val b=path[i+1]
                 // Each segment joins adjacent legal cells; no diagonal shortcut.
@@ -261,7 +283,7 @@ private class AdviceOverlayView(context:Context):View(context) {
                     left+(b.col+0.5f)*cw,top+b.row*ch,paint)
             }
             paint.style=Paint.Style.FILL
-            paint.color=color
+            paint.color=Color.argb(115, Color.red(color), Color.green(color), Color.blue(color))
             val radius=minOf(cw,ch)*0.075f
             path.forEach { cell ->
                 canvas.drawCircle(left+(cell.col+0.5f)*cw,top+cell.row*ch,radius,paint)
