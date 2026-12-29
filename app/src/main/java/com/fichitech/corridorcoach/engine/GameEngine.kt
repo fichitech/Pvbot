@@ -110,24 +110,54 @@ object GameEngine {
             distance(next, state.opponent, state.opponentGoalRow) < Int.MAX_VALUE
     }
 
+    private fun opponentReplyPenalty(afterOurWall: GameState, myDistance: Int, opponentDistance: Int): Int {
+        if (afterOurWall.opponentWallsLeft <= 0) return 0
+        var worstReply = 0
+        for (row in 0..7) for (col in 0..7) for (orientation in WallOrientation.values()) {
+            val reply = Wall(row, col, orientation)
+            if (!legalWall(afterOurWall, reply)) continue
+            val response = afterOurWall.copy(walls = afterOurWall.walls + reply)
+            val myAfterReply = distance(response, response.me, response.myGoalRow)
+            val opponentAfterReply = distance(response, response.opponent, response.opponentGoalRow)
+            val delayToMe = myAfterReply - myDistance
+            val delayToOpponent = opponentAfterReply - opponentDistance
+            val score = delayToMe * 4 - delayToOpponent * 3
+            if (score > worstReply) worstReply = score
+        }
+        return worstReply
+    }
+
     fun recommend(state: GameState): Recommendation {
         val myDistance = distance(state, state.me, state.myGoalRow)
         val opponentDistance = distance(state, state.opponent, state.opponentGoalRow)
         val moves = legalMoves(state, state.me, state.opponent)
         val bestMove = moves.minByOrNull { distance(state, it, state.myGoalRow) }
 
-        var bestWall: Wall? = null
-        var bestWallScore = Int.MIN_VALUE
+        data class Candidate(val wall: Wall, val immediateScore: Int, val after: GameState, val mine: Int, val theirs: Int)
+        val candidates = mutableListOf<Candidate>()
         if (state.myWallsLeft > 0) {
             for (row in 0..7) for (col in 0..7) for (orientation in WallOrientation.values()) {
                 val wall = Wall(row, col, orientation)
                 if (!legalWall(state, wall)) continue
-                val after = state.copy(walls = state.walls + wall)
+                val after = state.copy(walls = state.walls + wall, myWallsLeft = state.myWallsLeft - 1)
                 val mine = distance(after, state.me, state.myGoalRow)
                 val theirs = distance(after, state.opponent, state.opponentGoalRow)
-                // Prefer walls that delay the rival while preserving our route.
                 val score = (theirs - opponentDistance) * 4 - (mine - myDistance) * 5
-                if (score > bestWallScore) { bestWallScore = score; bestWall = wall }
+                candidates += Candidate(wall, score, after, mine, theirs)
+            }
+        }
+
+        // Examine likely wall choices more deeply: assume the rival uses their
+        // next wall to increase our route while keeping their own route open.
+        var bestWall: Wall? = null
+        var bestWallScore = Int.MIN_VALUE
+        val shortlist = candidates.sortedByDescending { it.immediateScore }.take(8)
+        for (candidate in shortlist) {
+            val replyPenalty = opponentReplyPenalty(candidate.after, candidate.mine, candidate.theirs)
+            val adjustedScore = candidate.immediateScore - replyPenalty
+            if (adjustedScore > bestWallScore) {
+                bestWallScore = adjustedScore
+                bestWall = candidate.wall
             }
         }
 
@@ -135,11 +165,11 @@ object GameEngine {
             (opponentDistance <= myDistance + 2 || bestWallScore >= 4)
         return if (shouldPlaceWall) {
             Recommendation(null, bestWall, myDistance, opponentDistance, bestWallScore,
-                "Поставь стену: она увеличивает путь соперника и сохраняет проход к твоей цели.")
+                "Поставь стену: проверен ответ соперника следующей стеной, твой путь остаётся открытым.")
         } else {
             Recommendation(bestMove, null, myDistance, opponentDistance, -(bestMove?.let {
                 distance(state, it, state.myGoalRow)
-            } ?: myDistance), "Иди по кратчайшему доступному маршруту.")
+            } ?: myDistance), "Иди по кратчайшему доступному маршруту; риск ответной стены учтён.")
         }
     }
 }
