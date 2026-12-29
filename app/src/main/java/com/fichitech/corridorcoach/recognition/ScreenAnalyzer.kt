@@ -327,10 +327,8 @@ object ScreenAnalyzer {
             }
         }
 
-        // A two-cell plank cannot have another detected center one cell
-        // away along the same line. Overlapping candidate windows often
-        // describe the same physical plank; retain only the first candidate
-        // and require at least a two-cell center-to-center step.
+        // Allow distinct plank centers one cell apart along the same line.
+        // Suppress only duplicate candidates at the exact same center.
         val spacedWalls = mutableSetOf<Wall>()
         for (candidate in detectedWalls.sortedWith(
             compareBy<Wall>({ it.orientation.ordinal }, { it.row }, { it.col })
@@ -338,9 +336,9 @@ object ScreenAnalyzer {
             val conflicts = spacedWalls.any { accepted ->
                 accepted.orientation == candidate.orientation &&
                     if (candidate.orientation == WallOrientation.HORIZONTAL) {
-                        accepted.row == candidate.row && kotlin.math.abs(accepted.col - candidate.col) < 2
+                        accepted.row == candidate.row && kotlin.math.abs(accepted.col - candidate.col) < 1
                     } else {
-                        accepted.col == candidate.col && kotlin.math.abs(accepted.row - candidate.row) < 2
+                        accepted.col == candidate.col && kotlin.math.abs(accepted.row - candidate.row) < 1
                     }
             }
             if (!conflicts) spacedWalls.add(candidate)
