@@ -48,7 +48,8 @@ class ScreenCaptureService:Service() {
     // Quoridor walls are permanent during a game. Keep a temporal board model:
     // a one-frame recognition miss must not erase a wall or change its owner.
     private val pendingWallHits=mutableMapOf<com.fichitech.corridorcoach.engine.Wall,Int>()
-    private val missingWallFrames=mutableMapOf<com.fichitech.corridorcoach.engine.Wall,Int>()
+    // Confirmed Quoridor walls are permanent for the whole capture session.
+    // A turn animation or a missed camera frame must never erase them.
     private val knownWalls=mutableSetOf<com.fichitech.corridorcoach.engine.Wall>()
     private val myPlacedWalls=mutableSetOf<com.fichitech.corridorcoach.engine.Wall>()
     private val opponentPlacedWalls=mutableSetOf<com.fichitech.corridorcoach.engine.Wall>()
@@ -59,7 +60,7 @@ class ScreenCaptureService:Service() {
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         lastMyWallsLeft=null; lastOpponentWallsLeft=null; lastObservation=null
         synchronized(wallOwnershipLock) {
-            lastTrackedResult=null; previousTurn=null; pendingWallHits.clear(); missingWallFrames.clear(); knownWalls.clear()
+            lastTrackedResult=null; previousTurn=null; pendingWallHits.clear(); knownWalls.clear()
             myPlacedWalls.clear(); opponentPlacedWalls.clear(); unattributedWalls.clear()
         }
         createChannel()
@@ -145,24 +146,8 @@ class ScreenCaptureService:Service() {
                 )
             }
             val oldTurn=previousTurn
-            // Forget stale detections after three consecutive frames without
-            // visual evidence. This clears false walls cached by older detector
-            // versions while preserving real walls through brief animation misses.
-            for(wall in knownWalls.toList()) {
-                if(wall in result.walls) {
-                    missingWallFrames.remove(wall)
-                } else {
-                    val misses=(missingWallFrames[wall] ?: 0)+1
-                    missingWallFrames[wall]=misses
-                    if(misses>=3) {
-                        knownWalls.remove(wall)
-                        myPlacedWalls.remove(wall)
-                        opponentPlacedWalls.remove(wall)
-                        unattributedWalls.remove(wall)
-                        missingWallFrames.remove(wall)
-                    }
-                }
-            }
+            // Never remove a confirmed wall because of a temporary recognition miss.
+            // In Quoridor a placed wall stays on the board until the game/session ends.
             pendingWallHits.keys.retainAll(result.walls)
             val newlyConfirmed=mutableSetOf<com.fichitech.corridorcoach.engine.Wall>()
             for(wall in result.walls) {
@@ -173,7 +158,6 @@ class ScreenCaptureService:Service() {
             }
             for(wall in newlyConfirmed) {
                 knownWalls.add(wall)
-                missingWallFrames.remove(wall)
                 pendingWallHits.remove(wall)
             }
             if(newlyConfirmed.isNotEmpty()) {
