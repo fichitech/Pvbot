@@ -115,6 +115,24 @@ object ScreenAnalyzer {
             if (goldCount >= 7 && goldCount > tealCount * 1.25) opponentMarkers += Marker(Cell(row, col), goldCount)
         }
 
+        // The active player's panel has a bright turquoise outline. Compare
+        // the two player-card regions above the board to avoid advising on
+        // the opponent's turn.
+        var leftActivePixels = 0
+        var rightActivePixels = 0
+        val panelTop = max(0, (top - cellHeight * 3.0f).toInt())
+        val panelBottom = max(panelTop, (top - cellHeight * 1.65f).toInt())
+        for (y in panelTop..panelBottom step 2) for (x in 0 until width step 2) {
+            if (teal(rgb(x, y))) {
+                if (x < width / 2) leftActivePixels++ else rightActivePixels++
+            }
+        }
+        val isMyTurn = when {
+            leftActivePixels > 35 && leftActivePixels > rightActivePixels * 1.35 -> true
+            rightActivePixels > 35 && rightActivePixels > leftActivePixels * 1.35 -> false
+            else -> null
+        }
+
         val detectedWalls = mutableSetOf<Wall>()
         for (row in 0..7) for (col in 0..7) {
             var horizontalWood = 0; var horizontalSamples = 0
@@ -140,6 +158,6 @@ object ScreenAnalyzer {
 
         val confidence = min(96, 55 + min(greenBest, orangeBest) * 100 / max(1, width) / 2)
         val details = "Сетка 9×9 локализована; найдено стен: ${detectedWalls.size}; бирюзовых маркеров: ${myMarkers.size}; золотых: ${opponentMarkers.size}"
-        return Result(true, confidence, details, myMarkers, opponentMarkers, detectedWalls)
+        return Result(true, confidence, details, myMarkers, opponentMarkers, detectedWalls, isMyTurn)
     }
 }
