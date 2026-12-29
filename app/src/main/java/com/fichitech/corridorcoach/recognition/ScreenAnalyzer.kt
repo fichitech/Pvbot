@@ -139,8 +139,11 @@ object ScreenAnalyzer {
         // the opponent's turn.
         var leftActivePixels = 0
         var rightActivePixels = 0
-        val panelTop = max(0, (top - cellHeight * 3.0f).toInt())
-        val panelBottom = max(panelTop, (top - cellHeight * 1.65f).toInt())
+        // The player cards sit immediately above the green goal band. Sample
+        // the card-border strip itself; the previous range was shifted too low
+        // and often missed the active turquoise outline.
+        val panelTop = max(0, (top - cellHeight * 3.2f).toInt())
+        val panelBottom = max(panelTop, (top - cellHeight * 2.25f).toInt())
         for (y in panelTop..panelBottom step 2) for (x in 0 until width step 2) {
             if (teal(rgb(x, y))) {
                 if (x < width / 2) leftActivePixels++ else rightActivePixels++
@@ -153,31 +156,45 @@ object ScreenAnalyzer {
         }
 
         val detectedWalls = mutableSetOf<Wall>()
+        // Detect the wooden body of a wall by its coverage along the full
+        // two-cell span. Counting every pixel in a square diluted the signal
+        // with stone texture and made the same wall appear/disappear between frames.
+        val hBand = max(5, min(14, (cellHeight * 0.14f).toInt()))
+        val vBand = max(5, min(14, (cellWidth * 0.14f).toInt()))
+        val xStep = max(2, (cellWidth / 48f).toInt())
+        val yStep = max(2, (cellHeight / 48f).toInt())
         for (row in 0..7) for (col in 0..7) {
-            var horizontalWood = 0; var horizontalSamples = 0
             val boundaryY = ((centersY[row] + centersY[row + 1]) / 2f).toInt()
-            // A Quoridor wall covers TWO neighbouring cell edges. Sample
-            // the full two-cell physical span, not just the gap between centres.
-            val horizontalStart = max(0, (centersX[col] - cellWidth * 0.48f).toInt())
-            val horizontalEnd = min(width - 1, (centersX[col + 1] + cellWidth * 0.48f).toInt())
-            for (x in horizontalStart..horizontalEnd step 2) for (dy in -6..6 step 2) {
-                horizontalSamples++
-                if (wood(rgb(x, boundaryY + dy))) horizontalWood++
+            val horizontalStart = max(0, (centersX[col] - cellWidth * 0.42f).toInt())
+            val horizontalEnd = min(width - 1, (centersX[col + 1] + cellWidth * 0.42f).toInt())
+            var horizontalCovered = 0
+            var horizontalTotal = 0
+            for (x in horizontalStart..horizontalEnd step xStep) {
+                horizontalTotal++
+                var hit = false
+                for (dy in -hBand..hBand step 2) {
+                    if (wood(rgb(x, boundaryY + dy))) { hit = true; break }
+                }
+                if (hit) horizontalCovered++
             }
-            if (horizontalSamples > 0 && horizontalWood.toFloat() / horizontalSamples > 0.62f) {
+            if (horizontalTotal > 0 && horizontalCovered.toFloat() / horizontalTotal >= 0.56f) {
                 detectedWalls += Wall(row, col, WallOrientation.HORIZONTAL)
             }
 
-            var verticalWood = 0; var verticalSamples = 0
             val boundaryX = ((centersX[col] + centersX[col + 1]) / 2f).toInt()
-            // Vertical walls likewise span two complete cell heights.
-            val verticalStart = max(0, (centersY[row] - cellHeight * 0.48f).toInt())
-            val verticalEnd = min(height - 1, (centersY[row + 1] + cellHeight * 0.48f).toInt())
-            for (y in verticalStart..verticalEnd step 2) for (dx in -6..6 step 2) {
-                verticalSamples++
-                if (wood(rgb(boundaryX + dx, y))) verticalWood++
+            val verticalStart = max(0, (centersY[row] - cellHeight * 0.42f).toInt())
+            val verticalEnd = min(height - 1, (centersY[row + 1] + cellHeight * 0.42f).toInt())
+            var verticalCovered = 0
+            var verticalTotal = 0
+            for (y in verticalStart..verticalEnd step yStep) {
+                verticalTotal++
+                var hit = false
+                for (dx in -vBand..vBand step 2) {
+                    if (wood(rgb(boundaryX + dx, y))) { hit = true; break }
+                }
+                if (hit) verticalCovered++
             }
-            if (verticalSamples > 0 && verticalWood.toFloat() / verticalSamples > 0.62f) {
+            if (verticalTotal > 0 && verticalCovered.toFloat() / verticalTotal >= 0.56f) {
                 detectedWalls += Wall(row, col, WallOrientation.VERTICAL)
             }
         }
