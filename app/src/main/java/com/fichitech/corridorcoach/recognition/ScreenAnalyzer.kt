@@ -116,6 +116,18 @@ object ScreenAnalyzer {
             if (goldCount >= 7 && goldCount > tealCount * 1.25) opponentMarkers += Marker(Cell(row, col), goldCount)
         }
 
+        // Glowing player halos can spill into neighbouring cells and produce
+        // several colour candidates. Keep the strongest spatial candidate for
+        // each player instead of refusing all advice whenever the halo touches
+        // more than one sampled cell.
+        fun keepStrongest(markers: MutableList<Marker>) {
+            val strongest = markers.maxByOrNull { it.score }
+            markers.clear()
+            if (strongest != null && strongest.score >= 7) markers.add(strongest)
+        }
+        keepStrongest(myMarkers)
+        keepStrongest(opponentMarkers)
+
         // The active player's panel has a bright turquoise outline. Compare
         // the two player-card regions above the board to avoid advising on
         // the opponent's turn.
