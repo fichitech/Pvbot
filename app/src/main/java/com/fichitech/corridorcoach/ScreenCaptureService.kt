@@ -125,11 +125,11 @@ class ScreenCaptureService:Service() {
                 me = result.myMarkers.single().cell,
                 opponent = result.opponentMarkers.single().cell,
                 walls = result.walls,
-                myWallsLeft = lastMyWallsLeft ?: 0,
-                opponentWallsLeft = lastOpponentWallsLeft ?: 0
+                myWallsLeft = lastMyWallsLeft ?: 10,
+                opponentWallsLeft = lastOpponentWallsLeft ?: 10
             )
             val recommendation = GameEngine.recommend(state)
-            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall)
+            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall,GameEngine.shortestPath(state,state.me,state.myGoalRow,state.opponent),GameEngine.shortestPath(state,state.opponent,state.opponentGoalRow,state.me))
             val action = recommendation.move?.let {
                 "ХОД: ряд ${it.row + 1}, колонка ${it.col + 1}"
             } ?: recommendation.wall?.let {
@@ -137,7 +137,7 @@ class ScreenCaptureService:Service() {
                 "СТЕНА: ${orientation}, якорь ${it.row + 1},${it.col + 1} (если стены остались)"
             } ?: "Нет безопасного хода"
             "Поле распознано · ${result.confidence}%\n${result.details}\n" +
-                (lastMyWallsLeft?.let { "Твои стены: ${it}/10\n" } ?: "Счётчик твоих стен не распознан — установка стен отключена\n") +
+                (lastMyWallsLeft?.let { "Твои стены: ${it}/10\n" } ?: "Счётчик твоих стен не распознан — для подсказки временно принято 10/10; проверь вручную\n") +
                 "Твой путь: ${recommendation.myDistance} · соперник: ${recommendation.opponentDistance}\n" +
                 action + "\n" + recommendation.reason
         }
@@ -149,7 +149,7 @@ class ScreenCaptureService:Service() {
     override fun onDestroy(){display?.release();reader?.close();projection?.stop();textRecognizer.close();analysisExecutor.shutdownNow();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};adviceView?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
 }
 
-private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?)
+private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?,val myPath:List<com.fichitech.corridorcoach.engine.Cell>,val opponentPath:List<com.fichitech.corridorcoach.engine.Cell>)
 
 private class AdviceOverlayView(context:Context):View(context) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -163,6 +163,19 @@ private class AdviceOverlayView(context:Context):View(context) {
         val sy=height.toFloat()/resources.displayMetrics.heightPixels.coerceAtLeast(1)
         val left=h.left*sx; val top=h.top*sy
         val cw=(h.right-h.left)*sx/9f; val ch=(h.bottom-h.top)*sy/8f
+        fun drawPath(path:List<com.fichitech.corridorcoach.engine.Cell>, color:Int, widthPx:Float) {
+            if(path.isEmpty()) return
+            paint.style=Paint.Style.STROKE; paint.strokeWidth=widthPx; paint.strokeCap=Paint.Cap.ROUND; paint.strokeJoin=Paint.Join.ROUND; paint.color=color
+            val route=android.graphics.Path()
+            path.forEachIndexed { index, cell ->
+                val x=left+(cell.col+0.5f)*cw
+                val y=top+(cell.row+0.5f)*ch
+                if(index==0) route.moveTo(x,y) else route.lineTo(x,y)
+            }
+            canvas.drawPath(route,paint)
+        }
+        drawPath(h.opponentPath,0xFFFF9A35.toInt(),5f)
+        drawPath(h.myPath,0xFF28E6C0.toInt(),7f)
         val move=h.move
         if(move!=null) {
             val x=left+(move.col+0.5f)*cw

@@ -91,6 +91,30 @@ object GameEngine {
         return Int.MAX_VALUE
     }
 
+    fun shortestPath(state: GameState, start: Cell, goalRow: Int, other: Cell? = null): List<Cell> {
+        if (!inside(start)) return emptyList()
+        val queue = ArrayDeque<Cell>()
+        val previous = HashMap<Cell, Cell?>()
+        queue.add(start); previous[start] = null
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            if (cur.row == goalRow) {
+                val path = mutableListOf<Cell>()
+                var at: Cell? = cur
+                while (at != null) { path += at; at = previous[at] }
+                return path.asReversed()
+            }
+            val nextCells = if (cur == start && other != null) legalMoves(state, cur, other) else listOf(
+                Cell(cur.row - 1, cur.col), Cell(cur.row + 1, cur.col),
+                Cell(cur.row, cur.col - 1), Cell(cur.row, cur.col + 1)
+            ).filter { inside(it) && !blocked(cur, it, state.walls) && it != other }
+            for (next in nextCells) if (next !in previous) {
+                previous[next] = cur; queue.add(next)
+            }
+        }
+        return emptyList()
+    }
+
     private fun overlaps(a: Wall, b: Wall): Boolean {
         if (a == b) return true
         if (a.orientation == b.orientation) {
