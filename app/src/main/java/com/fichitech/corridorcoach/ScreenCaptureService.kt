@@ -193,8 +193,12 @@ class ScreenCaptureService:Service() {
         analysisExecutor.execute {
         var hint:AdviceHint? = null
         val ownership = if (result.found) trackWallOwnership(result) else WallOwnershipSnapshot(emptySet(),emptySet(),emptySet(),emptySet())
+        // Render walls detected in the current frame immediately. The temporal
+        // ownership model remains useful for route stability, but requiring
+        // three hits before drawing made real, stationary walls appear missing.
+        val visibleWalls = ownership.all + result.walls
         val boardDetails = if (result.found)
-            "Сетка 9×9; стен в модели: ${ownership.all.size} (распознано в кадре: ${result.walls.size}); фишки: ${result.myMarkers.size}/${result.opponentMarkers.size}"
+            "Сетка 9×9; стен в модели: ${ownership.all.size} (в кадре: ${result.walls.size}); фишки: ${result.myMarkers.size}/${result.opponentMarkers.size}"
             else result.details
         // This build is in wall-recognition mode: do not generate or draw
         // hypothetical wall placements. Only confirmed walls from the screen
@@ -203,7 +207,7 @@ class ScreenCaptureService:Service() {
             val state = GameState(
                 me = result.myMarkers.single().cell,
                 opponent = result.opponentMarkers.single().cell,
-                walls = ownership.all,
+                walls = visibleWalls,
                 myWallsLeft = lastMyWallsLeft ?: 10,
                 opponentWallsLeft = lastOpponentWallsLeft ?: 10
             )
@@ -211,7 +215,7 @@ class ScreenCaptureService:Service() {
             val opponentRoute = GameEngine.shortestPath(state, state.opponent, state.opponentGoalRow, state.me)
             hint = AdviceHint(
                 result.boardLeft, result.boardTop, result.boardRight, result.boardBottom,
-                null, null, ownership.all, emptySet(), emptySet(),
+                null, null, visibleWalls, emptySet(), emptySet(),
                 result.myMarkers.single().cell, result.opponentMarkers.single().cell,
                 myRoute, opponentRoute
             )
