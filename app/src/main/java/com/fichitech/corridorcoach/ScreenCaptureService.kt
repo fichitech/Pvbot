@@ -129,7 +129,7 @@ class ScreenCaptureService:Service() {
                 opponentWallsLeft = lastOpponentWallsLeft ?: 10
             )
             val recommendation = GameEngine.recommend(state)
-            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall)
+            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall,GameEngine.shortestPath(state,state.me,state.myGoalRow,state.opponent),GameEngine.shortestPath(state,state.opponent,state.opponentGoalRow,state.me))
             val action = recommendation.move?.let {
                 "ХОД: ряд ${it.row + 1}, колонка ${it.col + 1}"
             } ?: recommendation.wall?.let {
@@ -149,7 +149,7 @@ class ScreenCaptureService:Service() {
     override fun onDestroy(){display?.release();reader?.close();projection?.stop();textRecognizer.close();analysisExecutor.shutdownNow();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};adviceView?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
 }
 
-private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?)
+private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?,val myPath:List<com.fichitech.corridorcoach.engine.Cell>,val opponentPath:List<com.fichitech.corridorcoach.engine.Cell>)
 
 private class AdviceOverlayView(context:Context):View(context) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
