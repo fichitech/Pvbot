@@ -290,7 +290,7 @@ private class AdviceOverlayView(context:Context):View(context) {
             }
         }
         drawRoute(h.opponentPath,Color.rgb(255,155,45),4f)
-        drawRoute(h.path,Color.rgb(30,235,180),6f)
+        drawRoute(h.path,Color.rgb(55,190,75),6f)
         val move=h.move
         if(move!=null) {
             val x=left+(move.col+0.5f)*cw
