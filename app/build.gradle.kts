@@ -12,4 +12,4 @@ android {
     testOptions { unitTests { isReturnDefaultValues = true } }
 }
 
-dependencies { testImplementation("junit:junit:4.13.2") }
+dependencies {\n    testImplementation("junit:junit:4.13.2")\n    implementation("com.google.mlkit:text-recognition:16.0.1")\n}
