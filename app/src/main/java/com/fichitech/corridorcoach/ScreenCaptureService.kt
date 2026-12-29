@@ -106,6 +106,8 @@ class ScreenCaptureService:Service() {
         analysisExecutor.execute {
         val message = if (!result.found) {
             "Corridor Coach · поиск поля 9×9…\n${result.details}"
+        } else if (result.isMyTurn == false) {
+            "ХОД СОПЕРНИКА · жду изменения поля\\n${result.details}"
         } else if (result.myMarkers.size != 1 || result.opponentMarkers.size != 1) {
             "Поле найдено · ${result.confidence}%\n${result.details}\nНеоднозначно определены фишки — подсказка пока не рассчитывается."
         } else {
