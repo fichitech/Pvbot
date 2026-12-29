@@ -137,7 +137,7 @@ class ScreenCaptureService:Service() {
                 "СТЕНА: ${orientation}, якорь ${it.row + 1},${it.col + 1} (если стены остались)"
             } ?: "Нет безопасного хода"
             "Поле распознано · ${result.confidence}%\n${result.details}\n" +
-                (lastMyWallsLeft?.let { "Твои стены: ${it}/10\n" } ?: "Счётчик твоих стен не распознан — установка стен отключена\n") +
+                (lastMyWallsLeft?.let { "Твои стены: ${it}/10\n" } ?: "Счётчик твоих стен не распознан — для подсказки временно принято 10/10; проверь вручную\n") +
                 "Твой путь: ${recommendation.myDistance} · соперник: ${recommendation.opponentDistance}\n" +
                 action + "\n" + recommendation.reason
         }
