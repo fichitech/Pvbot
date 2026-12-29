@@ -281,24 +281,19 @@ object ScreenAnalyzer {
             }
         }
 
-        // A legal Quoridor wall occupies two cells. Four or more consecutive
-        // horizontal candidates on the bottom boundary overlap and cannot all
-        // be real walls; this continuous pattern is the decorative goal edge.
-        // Keep isolated and legally spaced bottom-row walls.
+        // The bottom yellow start-zone border can resemble a sequence of
+        // wooden wall segments. Merge touching/overlapping two-cell candidates
+        // (including candidates at columns 0,2,4,6); a near-full-width run is
+        // the decorative border, not four legal independent walls.
         val bottomEdgeWalls = detectedWalls
             .filter { it.row == 7 && it.orientation == WallOrientation.HORIZONTAL }
             .sortedBy { it.col }
-        var runStart = 0
-        while (runStart < bottomEdgeWalls.size) {
-            var runEnd = runStart
-            while (runEnd + 1 < bottomEdgeWalls.size &&
-                bottomEdgeWalls[runEnd + 1].col == bottomEdgeWalls[runEnd].col + 1) {
-                runEnd++
+        if (bottomEdgeWalls.size >= 3) {
+            val coveredFrom = bottomEdgeWalls.first().col
+            val coveredTo = bottomEdgeWalls.maxOf { it.col + 1 }
+            if (coveredTo - coveredFrom >= 7) {
+                detectedWalls.removeAll(bottomEdgeWalls.toSet())
             }
-            if (runEnd - runStart + 1 >= 4) {
-                for (i in runStart..runEnd) detectedWalls.remove(bottomEdgeWalls[i])
-            }
-            runStart = runEnd + 1
         }
 
         val confidence = min(96, 55 + min(greenBest, orangeBest) * 100 / max(1, width) / 2)
