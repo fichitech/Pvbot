@@ -118,6 +118,8 @@ class ScreenCaptureService:Service() {
             "Corridor Coach · поиск поля 9×9…\n${result.details}"
         } else if (result.isMyTurn == false) {
             "ХОД СОПЕРНИКА · жду изменения поля\n${result.details}"
+        } else if (result.isMyTurn != true) {
+            "Поле найдено · ${result.confidence}%\n${result.details}\nНе удалось определить активного игрока — жду уверенного сигнала, чтобы не дать подсказку не в свой ход."
         } else if (result.myMarkers.size != 1 || result.opponentMarkers.size != 1) {
             "Поле найдено · ${result.confidence}%\n${result.details}\nНеоднозначно определены фишки — подсказка пока не рассчитывается."
         } else {
@@ -137,7 +139,7 @@ class ScreenCaptureService:Service() {
                 "СТЕНА: ${orientation}, якорь ${it.row + 1},${it.col + 1} (если стены остались)"
             } ?: "Нет безопасного хода"
             "Поле распознано · ${result.confidence}%\n${result.details}\n" +
-                (lastMyWallsLeft?.let { "Твои стены: ${it}/10\n" } ?: "Счётчик твоих стен не распознан — установка стен отключена\n") +
+                (lastMyWallsLeft?.let { "Твои стены: ${it}/10\n" } ?: "Твои стены: счётчик пока не распознан (для расчёта принят максимум 10)\n") +
                 "Твой путь: ${recommendation.myDistance} · соперник: ${recommendation.opponentDistance}\n" +
                 action + "\n" + recommendation.reason
         }
