@@ -274,21 +274,24 @@ object ScreenAnalyzer {
             val hEnd = (centersX[col + 1] + cellWidth * 0.42f).toInt()
             val hNails = hasNail(hStart, boundaryY, true) &&
                 hasNail(hEnd, boundaryY, true)
-            if (hNails) {
-                var covered = 0
-                var total = 0
-                val inset = (cellWidth * 0.13f).toInt()
-                for (x in (hStart + inset)..(hEnd - inset) step xStep) {
-                    total++
-                    var hit = false
-                    for (dy in -hBand..hBand step 2) {
-                        if (wood(rgb(x, boundaryY + dy))) { hit = true; break }
-                    }
-                    if (hit) covered++
+            // Measure the plank even when a nail is partly hidden by a pawn,
+            // glow, compression, or a decorative highlight. Requiring two
+            // perfectly classified nail heads caused clear upper-corner walls
+            // to disappear from the board model.
+            var hCovered = 0
+            var hTotal = 0
+            val hInset = (cellWidth * 0.13f).toInt()
+            for (x in (hStart + hInset)..(hEnd - hInset) step xStep) {
+                hTotal++
+                var hit = false
+                for (dy in -hBand..hBand step 2) {
+                    if (wood(rgb(x, boundaryY + dy))) { hit = true; break }
                 }
-                if (total > 0 && covered.toFloat() / total >= 0.48f) {
-                    detectedWalls += Wall(row, col, WallOrientation.HORIZONTAL)
-                }
+                if (hit) hCovered++
+            }
+            val hCoverage = if (hTotal > 0) hCovered.toFloat() / hTotal else 0f
+            if ((hNails && hCoverage >= 0.48f) || hCoverage >= 0.82f) {
+                detectedWalls += Wall(row, col, WallOrientation.HORIZONTAL)
             }
 
             val boundaryX = ((centersX[col] + centersX[col + 1]) / 2f).toInt()
@@ -296,21 +299,21 @@ object ScreenAnalyzer {
             val vEnd = (centersY[row + 1] + cellHeight * 0.42f).toInt()
             val vNails = hasNail(boundaryX, vStart, false) &&
                 hasNail(boundaryX, vEnd, false)
-            if (vNails) {
-                var covered = 0
-                var total = 0
-                val inset = (cellHeight * 0.13f).toInt()
-                for (y in (vStart + inset)..(vEnd - inset) step yStep) {
-                    total++
-                    var hit = false
-                    for (dx in -vBand..vBand step 2) {
-                        if (wood(rgb(boundaryX + dx, y))) { hit = true; break }
-                    }
-                    if (hit) covered++
+            // Apply the same strong-plank fallback to vertical walls.
+            var vCovered = 0
+            var vTotal = 0
+            val vInset = (cellHeight * 0.13f).toInt()
+            for (y in (vStart + vInset)..(vEnd - vInset) step yStep) {
+                vTotal++
+                var hit = false
+                for (dx in -vBand..vBand step 2) {
+                    if (wood(rgb(boundaryX + dx, y))) { hit = true; break }
                 }
-                if (total > 0 && covered.toFloat() / total >= 0.48f) {
-                    detectedWalls += Wall(row, col, WallOrientation.VERTICAL)
-                }
+                if (hit) vCovered++
+            }
+            val vCoverage = if (vTotal > 0) vCovered.toFloat() / vTotal else 0f
+            if ((vNails && vCoverage >= 0.48f) || vCoverage >= 0.82f) {
+                detectedWalls += Wall(row, col, WallOrientation.VERTICAL)
             }
         }
 
