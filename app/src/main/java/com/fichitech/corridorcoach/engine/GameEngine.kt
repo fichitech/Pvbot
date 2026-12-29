@@ -20,7 +20,9 @@ data class Recommendation(
     val myDistance: Int,
     val opponentDistance: Int,
     val score: Int,
-    val reason: String
+    val reason: String,
+    val myPath: List<Cell> = emptyList(),
+    val opponentPath: List<Cell> = emptyList()
 )
 
 object GameEngine {
@@ -197,10 +199,10 @@ object GameEngine {
             opponentDistance <= myDistance + 3
         return if (shouldPlaceWall) {
             Recommendation(null, bestWall, myDistance, opponentDistance, bestWallScore,
-                "Стена улучшает гонку до финиша с учётом потери хода; оба маршрута остаются открыты.")
+                "Стена улучшает гонку до финиша с учётом потери хода; оба маршрута остаются открыты.", myPath, opponentPath)
         } else {
             Recommendation(bestMove, null, myDistance, opponentDistance, 0,
-                "Следующий ход по кратчайшему законному маршруту с учётом позиции соперника и прыжков.")
+                "Следующий ход по кратчайшему законному маршруту с учётом позиции соперника и прыжков.", myPath, opponentPath)
         }
     }
 }
