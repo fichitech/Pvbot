@@ -327,6 +327,27 @@ object ScreenAnalyzer {
             }
         }
 
+        // A two-cell plank cannot have another detected center one cell
+        // away along the same line. Overlapping candidate windows often
+        // describe the same physical plank; retain only the first candidate
+        // and require at least a two-cell center-to-center step.
+        val spacedWalls = mutableSetOf<Wall>()
+        for (candidate in detectedWalls.sortedWith(
+            compareBy<Wall>({ it.orientation.ordinal }, { it.row }, { it.col })
+        )) {
+            val conflicts = spacedWalls.any { accepted ->
+                accepted.orientation == candidate.orientation &&
+                    if (candidate.orientation == WallOrientation.HORIZONTAL) {
+                        accepted.row == candidate.row && kotlin.math.abs(accepted.col - candidate.col) < 2
+                    } else {
+                        accepted.col == candidate.col && kotlin.math.abs(accepted.row - candidate.row) < 2
+                    }
+            }
+            if (!conflicts) spacedWalls.add(candidate)
+        }
+        detectedWalls.clear()
+        detectedWalls.addAll(spacedWalls)
+
         val confidence = min(96, 55 + min(greenBest, orangeBest) * 100 / max(1, width) / 2)
         val details = "Сетка 9×9 локализована; стен: ${detectedWalls.size}; игрок (коричневая модель): ${myMarkers.size}; соперник (светлая модель): ${opponentMarkers.size}"
         return Result(true, confidence, details, myMarkers, opponentMarkers, detectedWalls, isMyTurn, left, top, right, bottom)
