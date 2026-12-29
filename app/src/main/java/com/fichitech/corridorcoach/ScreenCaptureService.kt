@@ -26,6 +26,7 @@ class ScreenCaptureService:Service() {
     private var display:VirtualDisplay?=null
     private var overlay:TextView?=null
     private var window:WindowManager?=null
+    private var lastAnalysisAt=0L
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         createChannel()
@@ -41,6 +42,9 @@ class ScreenCaptureService:Service() {
         display=projection?.createVirtualDisplay("CorridorCoachCapture",dm.widthPixels,dm.heightPixels,dm.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader?.surface,null,null)
         reader?.setOnImageAvailableListener({ source ->
             val image=source.acquireLatestImage() ?: return@setOnImageAvailableListener
+            val now=android.os.SystemClock.elapsedRealtime()
+            if(now-lastAnalysisAt<400L) { image.close(); return@setOnImageAvailableListener }
+            lastAnalysisAt=now
             try { updateOverlay(ScreenAnalyzer.analyze(image)) } finally { image.close() }
         },null)
         showOverlay("Corridor Coach\nИщу игровое поле…")
