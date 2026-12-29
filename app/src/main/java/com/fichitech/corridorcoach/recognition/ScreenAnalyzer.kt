@@ -50,13 +50,23 @@ object ScreenAnalyzer {
             val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
             return r > 105 && g > 45 && r > g * 1.14 && g > b * 1.12
         }
+        // Pawn identity is read from the miniature character models themselves,
+        // not from the turquoise/gold ground glow used by the game UI.
+        fun pawnYellow(c: Int): Boolean {
+            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+            return r > 175 && g > 125 && b < 105 && r > g * 1.12 && g > b * 1.35
+        }
+        fun pawnWhite(c: Int): Boolean {
+            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+            val brightest = max(r, max(g, b))
+            val darkest = min(r, min(g, b))
+            return darkest > 190 && brightest - darkest < 42
+        }
+        // Keep teal available only for turn-panel recognition; it is no longer
+        // used to identify either pawn.
         fun teal(c: Int): Boolean {
             val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
             return g > 105 && b > 105 && g > r * 1.20 && b > r * 1.15
-        }
-        fun gold(c: Int): Boolean {
-            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
-            return r > 145 && g > 95 && r > b * 1.35 && g > b * 1.18
         }
 
         var greenY = -1; var orangeY = -1
@@ -112,24 +122,28 @@ object ScreenAnalyzer {
         val myMarkers = mutableListOf<Marker>()
         val opponentMarkers = mutableListOf<Marker>()
         for (row in 0..8) for (col in 0..8) {
-            var tealCount = 0; var goldCount = 0
-            // A pawn occupies the centre of its cell. Sample a compact 11x11
-            // patch there, rather than a thin ring that can pick up nearby UI,
-            // wall highlights, or decorative board pixels.
-            val radiusX = max(5, (cellWidth * 0.22f).toInt())
-            val radiusY = max(5, (cellHeight * 0.22f).toInt())
-            for (dy in -5..5) for (dx in -5..5) {
-                val x = centersX[col] + dx * radiusX / 5
-                val y = centersY[row] + dy * radiusY / 5
+            var yellowModelPixels = 0
+            var whiteModelPixels = 0
+            // Sample the upper/central body of the pawn sprite. The lower edge
+            // of the cell is deliberately excluded so ground halos cannot win.
+            val radiusX = max(5, (cellWidth * 0.19f).toInt())
+            val radiusY = max(5, (cellHeight * 0.19f).toInt())
+            val modelCenterY = centersY[row] - (cellHeight * 0.08f).toInt()
+            for (dy in -6..6) for (dx in -6..6) {
+                val x = centersX[col] + dx * radiusX / 6
+                val y = modelCenterY + dy * radiusY / 6
                 val c = rgb(x, y)
-                if (teal(c)) tealCount++
-                if (gold(c)) goldCount++
+                if (pawnYellow(c)) yellowModelPixels++
+                if (pawnWhite(c)) whiteModelPixels++
             }
-            // In this board layout the user's pawn is gold and the opponent's
-            // pawn is turquoise. Keep the mapping explicit and separate from
-            // the overlay marker colors (white=user, pink=opponent).
-            if (goldCount >= 14 && goldCount > tealCount * 1.25) myMarkers += Marker(Cell(row, col), goldCount)
-            if (tealCount >= 14 && tealCount > goldCount * 1.25) opponentMarkers += Marker(Cell(row, col), tealCount)
+            // Yellow character model = user; white character model = opponent.
+            // Neither identity depends on the colored highlight beneath the pawn.
+            if (yellowModelPixels >= 10 && yellowModelPixels > whiteModelPixels * 1.35) {
+                myMarkers += Marker(Cell(row, col), yellowModelPixels)
+            }
+            if (whiteModelPixels >= 10 && whiteModelPixels > yellowModelPixels * 1.35) {
+                opponentMarkers += Marker(Cell(row, col), whiteModelPixels)
+            }
         }
 
         // Never force a marker onto the board just because one cell happened
@@ -217,7 +231,7 @@ object ScreenAnalyzer {
         }
 
         val confidence = min(96, 55 + min(greenBest, orangeBest) * 100 / max(1, width) / 2)
-        val details = "Сетка 9×9 локализована; найдено стен: ${detectedWalls.size}; фишка игрока (золотая): ${myMarkers.size}; фишка соперника (бирюзовая): ${opponentMarkers.size}"
+        val details = "Сетка 9×9 локализована; стен: ${detectedWalls.size}; игрок (жёлтая модель): ${myMarkers.size}; соперник (белая модель): ${opponentMarkers.size}"
         return Result(true, confidence, details, myMarkers, opponentMarkers, detectedWalls, isMyTurn, left, top, right, bottom)
     }
 }
