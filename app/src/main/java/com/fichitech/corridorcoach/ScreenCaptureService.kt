@@ -258,12 +258,8 @@ private class AdviceOverlayView(context:Context):View(context) {
         h.walls.forEach { drawWall(it,Color.rgb(205,210,220),9f) }
         // Draw both shortest routes from the same board snapshot. Green is our
         // route to the top; orange is the opponent route to the bottom.
-        // Draw the complete playable-area contour, including the half-cell margins
-        // around the first and last pawn rows. The route endpoints remain on goal centers.
-        paint.style=Paint.Style.STROKE
-        paint.strokeWidth=2f
-        paint.color=Color.argb(105, 220, 230, 238)
-        canvas.drawRect(left, top-ch*0.5f, left+9f*cw, top+8.5f*ch, paint)
+        // Do not draw the board contour: its bottom edge looks like a detected
+        // horizontal wall on an empty row. Only detected wall segments are gray.
 
         fun drawRoute(path:List<com.fichitech.corridorcoach.engine.Cell>,color:Int,stroke:Float) {
             if(path.size<2) return
