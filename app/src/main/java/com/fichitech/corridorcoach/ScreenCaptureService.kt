@@ -205,7 +205,7 @@ class ScreenCaptureService:Service() {
         } else if (result.found) {
             hint = AdviceHint(
                 result.boardLeft, result.boardTop, result.boardRight, result.boardBottom,
-                null, null, ownership.all, emptySet(), emptySet(),
+                null, null, visibleWalls, emptySet(), emptySet(),
                 result.myMarkers.singleOrNull()?.cell, result.opponentMarkers.singleOrNull()?.cell,
                 emptyList(), emptyList()
             )
