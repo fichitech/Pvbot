@@ -19,6 +19,10 @@ import com.fichitech.corridorcoach.recognition.ScreenAnalyzer
 import com.fichitech.corridorcoach.engine.GameState
 import com.fichitech.corridorcoach.engine.GameEngine
 import com.fichitech.corridorcoach.engine.WallOrientation
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 class ScreenCaptureService:Service() {
     private var projection:MediaProjection?=null
@@ -27,6 +31,12 @@ class ScreenCaptureService:Service() {
     private var overlay:TextView?=null
     private var window:WindowManager?=null
     private var lastAnalysisAt=0L
+    private var lastOcrAt=0L
+    @Volatile private var ocrInFlight=false
+    @Volatile private var lastMyWallsLeft:Int?=null
+    @Volatile private var lastOpponentWallsLeft:Int?=null
+    @Volatile private var lastObservation:ScreenAnalyzer.Result?=null
+    private val textRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         createChannel()
@@ -45,7 +55,22 @@ class ScreenCaptureService:Service() {
             val now=android.os.SystemClock.elapsedRealtime()
             if(now-lastAnalysisAt<400L) { image.close(); return@setOnImageAvailableListener }
             lastAnalysisAt=now
-            try { updateOverlay(ScreenAnalyzer.analyze(image)) } finally { image.close() }
+            val observation=ScreenAnalyzer.analyze(image)
+            lastObservation=observation
+            updateOverlay(observation)
+            if(now-lastOcrAt>=1200L && !ocrInFlight) {
+                lastOcrAt=now
+                ocrInFlight=true
+                val frameWidth=image.width
+                try {
+                    textRecognizer.process(InputImage.fromMediaImage(image,0))
+                        .addOnSuccessListener { recognized -> updateWallCounters(recognized,frameWidth) }
+                        .addOnCompleteListener { ocrInFlight=false; image.close() }
+                } catch (_:Exception) {
+                    ocrInFlight=false
+                    image.close()
+                }
+            } else image.close()
         },null)
         showOverlay("Corridor Coach\nИщу игровое поле…")
         return START_NOT_STICKY
@@ -59,6 +84,21 @@ class ScreenCaptureService:Service() {
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,type,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT).apply { gravity=Gravity.TOP or Gravity.END; x=12; y=120 }
         try { window?.addView(v,params) } catch (_:Exception) {}
     }
+    private fun updateWallCounters(recognized:Text, frameWidth:Int) {
+        var my:Int?=null
+        var opponent:Int?=null
+        val number=Regex("(\\\\d{1,2})\\\\s*/\\\\s*10")
+        for(block in recognized.textBlocks) for(line in block.lines) {
+            val value=number.find(line.text)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: continue
+            if(!line.text.lowercase().contains("стен")) continue
+            val x=line.boundingBox?.centerX() ?: continue
+            if(x<frameWidth/2) my=value else opponent=value
+        }
+        if(my!=null) lastMyWallsLeft=my
+        if(opponent!=null) lastOpponentWallsLeft=opponent
+        lastObservation?.let { updateOverlay(it) }
+    }
+
     private fun updateOverlay(result:ScreenAnalyzer.Result) {
         val message = if (!result.found) {
             "Corridor Coach · поиск поля 9×9…\\n${result.details}"
@@ -80,11 +120,12 @@ class ScreenCaptureService:Service() {
                 "СТЕНА: ${orientation}, якорь ${it.row + 1},${it.col + 1} (если стены остались)"
             } ?: "Нет безопасного хода"
             "Поле распознано · ${result.confidence}%\\n${result.details}\\n" +
+                (lastMyWallsLeft?.let { "Твои стены: ${it}/10\\n" } ?: "Счётчик твоих стен не распознан — установка стен отключена\\n") +
                 "Твой путь: ${recommendation.myDistance} · соперник: ${recommendation.opponentDistance}\\n" +
                 action + "\\n" + recommendation.reason
         }
         overlay?.post { overlay?.text = message }
     }
     private fun createChannel(){if(Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("capture","Screen analysis",NotificationManager.IMPORTANCE_LOW))}
-    override fun onDestroy(){display?.release();reader?.close();projection?.stop();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
+    override fun onDestroy(){display?.release();reader?.close();projection?.stop();textRecognizer.close();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
 }
