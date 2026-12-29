@@ -58,6 +58,30 @@ class GameEngineTest {
         assertFalse(moves.contains(Cell(5, 5)))
     }
 
+
+    @Test fun blockedStraightJumpOffersOnlyUnblockedSide() {
+        val state = GameState(
+            me = Cell(4, 4),
+            opponent = Cell(3, 4),
+            walls = setOf(
+                Wall(2, 3, WallOrientation.HORIZONTAL),
+                Wall(3, 3, WallOrientation.VERTICAL)
+            )
+        )
+        val moves = GameEngine.legalMoves(state, state.me, state.opponent)
+        assertFalse(moves.contains(Cell(2, 4)))
+        assertFalse(moves.contains(Cell(3, 3)))
+        assertTrue(moves.contains(Cell(3, 5)))
+    }
+
+    @Test fun blockedStraightJumpAtBoardEdgeAllowsSideStep() {
+        val state = GameState(me = Cell(1, 4), opponent = Cell(0, 4))
+        val moves = GameEngine.legalMoves(state, state.me, state.opponent)
+        assertFalse(moves.contains(Cell(-1, 4)))
+        assertTrue(moves.contains(Cell(0, 3)))
+        assertTrue(moves.contains(Cell(0, 5)))
+    }
+
     @Test fun recommendationAlwaysHasAnAction() {
         val r = GameEngine.recommend(GameState())
         assertTrue(r.move != null || r.wall != null)
