@@ -125,8 +125,8 @@ class ScreenCaptureService:Service() {
                 me = result.myMarkers.single().cell,
                 opponent = result.opponentMarkers.single().cell,
                 walls = result.walls,
-                myWallsLeft = lastMyWallsLeft ?: 0,
-                opponentWallsLeft = lastOpponentWallsLeft ?: 0
+                myWallsLeft = lastMyWallsLeft ?: 10,
+                opponentWallsLeft = lastOpponentWallsLeft ?: 10
             )
             val recommendation = GameEngine.recommend(state)
             hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall)
@@ -173,7 +173,7 @@ private class AdviceOverlayView(context:Context):View(context) {
             canvas.drawCircle(x,y,minOf(cw,ch)*0.27f,paint)
         } else {
             val wall=h.wall ?: return
-            paint.style=Paint.Style.STROKE;paint.strokeWidth=10f;paint.strokeCap=Paint.Cap.ROUND;paint.color=Color.rgb(255,190,55)
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=10f;paint.strokeCap=Paint.Cap.ROUND;paint.color=Color.rgb(255,40,220)
             if(wall.orientation==com.fichitech.corridorcoach.engine.WallOrientation.HORIZONTAL) {
                 val y=top+(wall.row+1)*ch
                 canvas.drawLine(left+wall.col*cw,y,left+(wall.col+2)*cw,y,paint)
