@@ -119,7 +119,7 @@ object ScreenAnalyzer {
         for (row in 0..7) for (col in 0..7) {
             var horizontalWood = 0; var horizontalSamples = 0
             val boundaryY = ((centersY[row] + centersY[row + 1]) / 2f).toInt()
-            for (x in centersX[col]..centersX[col + 2] step 2) for (dy in -3..3 step 3) {
+            for (x in centersX[col]..centersX[col + 1] step 2) for (dy in -3..3 step 3) {
                 horizontalSamples++
                 if (wood(rgb(x, boundaryY + dy))) horizontalWood++
             }
@@ -129,7 +129,7 @@ object ScreenAnalyzer {
 
             var verticalWood = 0; var verticalSamples = 0
             val boundaryX = ((centersX[col] + centersX[col + 1]) / 2f).toInt()
-            for (y in centersY[row]..centersY[row + 2] step 2) for (dx in -3..3 step 3) {
+            for (y in centersY[row]..centersY[row + 1] step 2) for (dx in -3..3 step 3) {
                 verticalSamples++
                 if (wood(rgb(boundaryX + dx, y))) verticalWood++
             }
