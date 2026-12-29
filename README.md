@@ -25,5 +25,14 @@ This is an initial implementation, not yet validated against live gameplay on th
 
 The engine models the supplied 9×9 layout and Quoridor-like wall geometry. Full rule accuracy, turn detection, player identity calibration, and strategy quality still require testing against complete recordings and real device captures.
 
+## Loss replay regression
+A new replay-based regression has been registered from `screen-20261229-120543.mp4`:
+- At approximately 02:58, Fichi has 0/10 walls left and is one row from the green goal.
+- The opponent has 3/10 walls left, is one row from the orange goal, and the UI indicates the opponent's turn.
+- This is an immediate opponent winning threat. The engine must evaluate turn order and remaining moves/walls, not only compare shortest-path distances.
+- Exact intermediate wall coordinates must be reconstructed frame-by-frame before this recording can serve as a full deterministic replay fixture.
+
+Tracking issue: https://github.com/fichitech/Pvbot/issues/1
+
 ## Build
 GitHub Actions runs unit tests and builds a debug APK on pushes to `main` and manual workflow dispatch. JDK 17 and Android SDK 35 are used.
