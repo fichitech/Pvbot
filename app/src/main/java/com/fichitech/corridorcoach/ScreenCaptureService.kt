@@ -118,6 +118,8 @@ class ScreenCaptureService:Service() {
             "Corridor Coach · поиск поля 9×9…\n${result.details}"
         } else if (result.isMyTurn == false) {
             "ХОД СОПЕРНИКА · жду изменения поля\n${result.details}"
+        } else if (result.isMyTurn != true) {
+            "Поле найдено · ${result.confidence}%\n${result.details}\nНе удалось определить активного игрока — жду уверенного сигнала, чтобы не дать подсказку не в свой ход."
         } else if (result.myMarkers.size != 1 || result.opponentMarkers.size != 1) {
             "Поле найдено · ${result.confidence}%\n${result.details}\nНеоднозначно определены фишки — подсказка пока не рассчитывается."
         } else {
@@ -125,11 +127,11 @@ class ScreenCaptureService:Service() {
                 me = result.myMarkers.single().cell,
                 opponent = result.opponentMarkers.single().cell,
                 walls = result.walls,
-                myWallsLeft = lastMyWallsLeft ?: 0,
-                opponentWallsLeft = lastOpponentWallsLeft ?: 0
+                myWallsLeft = lastMyWallsLeft ?: 10,
+                opponentWallsLeft = lastOpponentWallsLeft ?: 10
             )
             val recommendation = GameEngine.recommend(state)
-            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall)
+            hint = AdviceHint(result.boardLeft,result.boardTop,result.boardRight,result.boardBottom,recommendation.move,recommendation.wall,recommendation.myPath,recommendation.opponentPath)
             val action = recommendation.move?.let {
                 "ХОД: ряд ${it.row + 1}, колонка ${it.col + 1}"
             } ?: recommendation.wall?.let {
@@ -137,7 +139,7 @@ class ScreenCaptureService:Service() {
                 "СТЕНА: ${orientation}, якорь ${it.row + 1},${it.col + 1} (если стены остались)"
             } ?: "Нет безопасного хода"
             "Поле распознано · ${result.confidence}%\n${result.details}\n" +
-                (lastMyWallsLeft?.let { "Твои стены: ${it}/10\n" } ?: "Счётчик твоих стен не распознан — установка стен отключена\n") +
+                (lastMyWallsLeft?.let { "Твои стены: ${it}/10\n" } ?: "Твои стены: счётчик пока не распознан (для расчёта принят максимум 10)\n") +
                 "Твой путь: ${recommendation.myDistance} · соперник: ${recommendation.opponentDistance}\n" +
                 action + "\n" + recommendation.reason
         }
@@ -149,7 +151,7 @@ class ScreenCaptureService:Service() {
     override fun onDestroy(){display?.release();reader?.close();projection?.stop();textRecognizer.close();analysisExecutor.shutdownNow();overlay?.let{try{window?.removeView(it)}catch(_:Exception){}};adviceView?.let{try{window?.removeView(it)}catch(_:Exception){}};super.onDestroy()}
 }
 
-private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?)
+private data class AdviceHint(val left:Int,val top:Int,val right:Int,val bottom:Int,val move:com.fichitech.corridorcoach.engine.Cell?,val wall:com.fichitech.corridorcoach.engine.Wall?,val myPath:List<com.fichitech.corridorcoach.engine.Cell>,val opponentPath:List<com.fichitech.corridorcoach.engine.Cell>)
 
 private class AdviceOverlayView(context:Context):View(context) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -163,6 +165,25 @@ private class AdviceOverlayView(context:Context):View(context) {
         val sy=height.toFloat()/resources.displayMetrics.heightPixels.coerceAtLeast(1)
         val left=h.left*sx; val top=h.top*sy
         val cw=(h.right-h.left)*sx/9f; val ch=(h.bottom-h.top)*sy/8f
+        fun drawRoute(path:List<com.fichitech.corridorcoach.engine.Cell>, color:Int) {
+            if(path.isEmpty()) return
+            paint.style=Paint.Style.STROKE
+            paint.strokeWidth=5f
+            paint.strokeCap=Paint.Cap.ROUND
+            paint.color=color
+            for(i in 1 until path.size) {
+                val a=path[i-1]; val b=path[i]
+                val ax=left+(a.col+0.5f)*cw; val ay=top+a.row*ch
+                val bx=left+(b.col+0.5f)*cw; val by=top+b.row*ch
+                canvas.drawLine(ax,ay,bx,by,paint)
+            }
+            paint.style=Paint.Style.FILL
+            for(cell in path) {
+                canvas.drawCircle(left+(cell.col+0.5f)*cw,top+cell.row*ch,5f,paint)
+            }
+        }
+        drawRoute(h.myPath,Color.rgb(40,225,205))
+        drawRoute(h.opponentPath,Color.rgb(255,145,35))
         val move=h.move
         if(move!=null) {
             val x=left+(move.col+0.5f)*cw
@@ -173,7 +194,7 @@ private class AdviceOverlayView(context:Context):View(context) {
             canvas.drawCircle(x,y,minOf(cw,ch)*0.27f,paint)
         } else {
             val wall=h.wall ?: return
-            paint.style=Paint.Style.STROKE;paint.strokeWidth=10f;paint.strokeCap=Paint.Cap.ROUND;paint.color=Color.rgb(255,190,55)
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=10f;paint.strokeCap=Paint.Cap.ROUND;paint.color=Color.rgb(255,40,220)
             if(wall.orientation==com.fichitech.corridorcoach.engine.WallOrientation.HORIZONTAL) {
                 val y=top+(wall.row+1)*ch
                 canvas.drawLine(left+wall.col*cw,y,left+(wall.col+2)*cw,y,paint)

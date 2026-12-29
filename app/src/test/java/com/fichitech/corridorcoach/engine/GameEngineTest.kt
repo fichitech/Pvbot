@@ -33,4 +33,38 @@ class GameEngineTest {
         val r = GameEngine.recommend(GameState())
         assertTrue(r.move != null || r.wall != null)
     }
+    @Test fun shortestPathAccountsForOpponentJump() {
+        val state = GameState(me = Cell(8, 4), opponent = Cell(7, 4))
+        val path = GameEngine.shortestPath(state, state.me, 0, state.opponent)
+        assertEquals(Cell(8, 4), path.first())
+        assertEquals(Cell(6, 4), path[1])
+        assertEquals(7, path.size - 1)
+    }
+
+    @Test fun routeAvoidsWallsAndNeverMovesDiagonallyExceptLegalSideJump() {
+        val state = GameState(
+            me = Cell(8, 4),
+            opponent = Cell(6, 4),
+            walls = setOf(Wall(6, 4, WallOrientation.HORIZONTAL))
+        )
+        val path = GameEngine.shortestPath(state, state.me, 0, state.opponent)
+        assertTrue(path.isNotEmpty())
+        assertEquals(state.me, path.first())
+        assertEquals(0, path.last().row)
+        assertFalse(path.contains(state.opponent))
+        for (i in 1 until path.size) {
+            val a = path[i - 1]
+            val b = path[i]
+            assertTrue(GameEngine.legalMoves(state, a, state.opponent).contains(b))
+        }
+    }
+
+    @Test fun recommendationUsesOpponentAwareDistanceAndKeepsAValidMove() {
+        val state = GameState(me = Cell(8, 4), opponent = Cell(7, 4))
+        val recommendation = GameEngine.recommend(state)
+        assertTrue(recommendation.move != null || recommendation.wall != null)
+        assertEquals(7, recommendation.myDistance)
+        assertEquals(2, recommendation.opponentDistance)
+    }
+
 }
