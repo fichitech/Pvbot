@@ -116,8 +116,10 @@ class ScreenCaptureService:Service() {
         var hint:AdviceHint? = null
         val message = if (!result.found) {
             "Corridor Coach · поиск поля 9×9…\n${result.details}"
-        } else if (result.isMyTurn == false) {
-            "ХОД СОПЕРНИКА · жду изменения поля\n${result.details}"
+        } else if (result.isMyTurn != true) {
+            val turnText = if (result.isMyTurn == false) "ХОД СОПЕРНИКА · жду изменения поля"
+                else "ХОД НЕ РАСПОЗНАН · подсказка отключена до определения активного игрока"
+            "${turnText}\n${result.details}"
         } else if (result.myMarkers.size != 1 || result.opponentMarkers.size != 1) {
             "Поле найдено · ${result.confidence}%\n${result.details}\nНеоднозначно определены фишки — подсказка пока не рассчитывается."
         } else {
@@ -125,7 +127,8 @@ class ScreenCaptureService:Service() {
                 me = result.myMarkers.single().cell,
                 opponent = result.opponentMarkers.single().cell,
                 walls = result.walls,
-                myWallsLeft = lastMyWallsLeft ?: 0,
+                // Do not simulate wall replies with guessed inventories.
+                myWallsLeft = if (lastMyWallsLeft != null && lastOpponentWallsLeft != null) lastMyWallsLeft!! else 0,
                 opponentWallsLeft = lastOpponentWallsLeft ?: 0
             )
             val recommendation = GameEngine.recommend(state)
@@ -138,6 +141,7 @@ class ScreenCaptureService:Service() {
             } ?: "Нет безопасного хода"
             "Поле распознано · ${result.confidence}%\n${result.details}\n" +
                 (lastMyWallsLeft?.let { "Твои стены: ${it}/10\n" } ?: "Счётчик твоих стен не распознан — установка стен отключена\n") +
+                (lastOpponentWallsLeft?.let { "Стены соперника: ${it}/10\n" } ?: "Стены соперника не распознаны — установка стен отключена\n") +
                 "Твой путь: ${recommendation.myDistance} · соперник: ${recommendation.opponentDistance}\n" +
                 action + "\n" + recommendation.reason
         }
@@ -175,11 +179,13 @@ private class AdviceOverlayView(context:Context):View(context) {
             val wall=h.wall ?: return
             paint.style=Paint.Style.STROKE;paint.strokeWidth=10f;paint.strokeCap=Paint.Cap.ROUND;paint.color=Color.rgb(255,190,55)
             if(wall.orientation==com.fichitech.corridorcoach.engine.WallOrientation.HORIZONTAL) {
-                val y=top+(wall.row+1)*ch
-                canvas.drawLine(left+wall.col*cw,y,left+(wall.col+2)*cw,y,paint)
+                // Wall lies between two rows and spans the two columns.
+                val y=top+(wall.row+0.5f)*ch
+                canvas.drawLine(left+(wall.col+0.5f)*cw,y,left+(wall.col+1.5f)*cw,y,paint)
             } else {
-                val x=left+(wall.col+1)*cw
-                canvas.drawLine(x,top+wall.row*ch,x,top+(wall.row+2)*ch,paint)
+                // Wall lies between two columns and spans the two rows.
+                val x=left+(wall.col+0.5f)*cw
+                canvas.drawLine(x,top+(wall.row+0.5f)*ch,x,top+(wall.row+1.5f)*ch,paint)
             }
         }
     }
