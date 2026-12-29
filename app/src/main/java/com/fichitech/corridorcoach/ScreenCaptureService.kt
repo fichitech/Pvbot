@@ -32,6 +32,7 @@ class ScreenCaptureService:Service() {
         val data=intent.getParcelableExtra<Intent>("data")?:return START_NOT_STICKY
         val mgr=getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection=mgr.getMediaProjection(code,data)
+        projection?.registerCallback(object:MediaProjection.Callback(){ override fun onStop(){ stopSelf() } },android.os.Handler(mainLooper))
         val dm=resources.displayMetrics
         reader=ImageReader.newInstance(dm.widthPixels,dm.heightPixels,PixelFormat.RGBA_8888,2)
         display=projection?.createVirtualDisplay("CorridorCoachCapture",dm.widthPixels,dm.heightPixels,dm.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader?.surface,null,null)
