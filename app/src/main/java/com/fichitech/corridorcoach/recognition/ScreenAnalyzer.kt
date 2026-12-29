@@ -281,6 +281,26 @@ object ScreenAnalyzer {
             }
         }
 
+        // A legal Quoridor wall occupies two cells. Four or more consecutive
+        // horizontal candidates on the bottom boundary overlap and cannot all
+        // be real walls; this continuous pattern is the decorative goal edge.
+        // Keep isolated and legally spaced bottom-row walls.
+        val bottomEdgeWalls = detectedWalls
+            .filter { it.row == 7 && it.orientation == WallOrientation.HORIZONTAL }
+            .sortedBy { it.col }
+        var runStart = 0
+        while (runStart < bottomEdgeWalls.size) {
+            var runEnd = runStart
+            while (runEnd + 1 < bottomEdgeWalls.size &&
+                bottomEdgeWalls[runEnd + 1].col == bottomEdgeWalls[runEnd].col + 1) {
+                runEnd++
+            }
+            if (runEnd - runStart + 1 >= 4) {
+                for (i in runStart..runEnd) detectedWalls.remove(bottomEdgeWalls[i])
+            }
+            runStart = runEnd + 1
+        }
+
         val confidence = min(96, 55 + min(greenBest, orangeBest) * 100 / max(1, width) / 2)
         val details = "Сетка 9×9 локализована; стен: ${detectedWalls.size}; игрок (коричневая модель): ${myMarkers.size}; соперник (светлая модель): ${opponentMarkers.size}"
         return Result(true, confidence, details, myMarkers, opponentMarkers, detectedWalls, isMyTurn, left, top, right, bottom)
