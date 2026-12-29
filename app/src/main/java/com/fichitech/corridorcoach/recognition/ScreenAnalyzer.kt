@@ -1,36 +1,145 @@
 package com.fichitech.corridorcoach.recognition
 
 import android.media.Image
+import com.fichitech.corridorcoach.engine.Cell
+import com.fichitech.corridorcoach.engine.Wall
+import com.fichitech.corridorcoach.engine.WallOrientation
 import kotlin.math.max
 import kotlin.math.min
 
 object ScreenAnalyzer {
-    data class Result(val found:Boolean,val confidence:Int,val details:String)
-    fun analyze(image:Image):Result {
-        val plane=image.planes.firstOrNull() ?: return Result(false,0,"Нет изображения")
-        val w=image.width; val h=image.height; val pixel=plane.pixelStride; val row=plane.rowStride
-        val buffer=plane.buffer
-        fun rgb(x:Int,y:Int):Int {
-            val i=y*row+x*pixel
-            if(i+2>=buffer.limit()) return 0
-            return (buffer.get(i).toInt() and 255) shl 16 or ((buffer.get(i+1).toInt() and 255) shl 8) or (buffer.get(i+2).toInt() and 255)
+    data class Marker(val cell: Cell, val score: Int)
+    data class Result(
+        val found: Boolean,
+        val confidence: Int,
+        val details: String,
+        val myMarkers: List<Marker> = emptyList(),
+        val opponentMarkers: List<Marker> = emptyList(),
+        val walls: Set<Wall> = emptySet()
+    )
+
+    fun analyze(image: Image): Result {
+        val plane = image.planes.firstOrNull() ?: return Result(false, 0, "Нет изображения")
+        val width = image.width
+        val height = image.height
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        val buffer = plane.buffer
+
+        fun rgb(x: Int, y: Int): Int {
+            val index = y * rowStride + x * pixelStride
+            if (x !in 0 until width || y !in 0 until height || index + 2 >= buffer.limit()) return 0
+            return ((buffer.get(index).toInt() and 255) shl 16) or
+                ((buffer.get(index + 1).toInt() and 255) shl 8) or
+                (buffer.get(index + 2).toInt() and 255)
         }
-        var greenY=-1; var orangeY=-1; var greenBest=0; var orangeBest=0
-        for(y in 0 until h step 3) {
-            var g=0; var o=0
-            for(x in 0 until w step 4) {
-                val c=rgb(x,y); val r=(c shr 16) and 255; val gg=(c shr 8) and 255; val b=c and 255
-                if(gg>105 && gg>r*1.35 && gg>b*1.15) g++
-                if(r>145 && r>gg*1.25 && gg>b*1.2) o++
+        fun green(c: Int): Boolean {
+            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+            return g > 115 && g > r * 1.32 && g > b * 1.10
+        }
+        fun orange(c: Int): Boolean {
+            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+            return r > 155 && g > 75 && r > g * 1.18 && g > b * 1.08
+        }
+        fun wood(c: Int): Boolean {
+            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+            return r > 115 && g > 55 && r > g * 1.22 && g > b * 1.18
+        }
+        fun teal(c: Int): Boolean {
+            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+            return g > 105 && b > 105 && g > r * 1.20 && b > r * 1.15
+        }
+        fun gold(c: Int): Boolean {
+            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+            return r > 145 && g > 95 && r > b * 1.35 && g > b * 1.18
+        }
+
+        var greenY = -1; var orangeY = -1
+        var greenBest = 0; var orangeBest = 0
+        for (y in 0 until height step 3) {
+            var greenCount = 0; var orangeCount = 0
+            for (x in 0 until width step 3) {
+                val c = rgb(x, y)
+                if (green(c)) greenCount++
+                if (orange(c)) orangeCount++
             }
-            if(g>greenBest){greenBest=g;greenY=y}
-            if(o>orangeBest){orangeBest=o;orangeY=y}
+            if (greenCount > greenBest) { greenBest = greenCount; greenY = y }
+            if (orangeCount > orangeBest) { orangeBest = orangeCount; orangeY = y }
         }
-        val threshold=max(8,w/90)
-        val found=greenBest>threshold && orangeBest>threshold && greenY>=0 && orangeY>greenY
-        if(!found) return Result(false,0,"Не найдены зелёная и оранжевая целевые линии")
-        val separation=orangeY-greenY
-        val confidence=min(98,60+(min(greenBest,orangeBest)*100/w).coerceAtMost(38))
-        return Result(true,confidence,"Целевые линии обнаружены, расстояние между ними: $separation px")
+        val threshold = max(18, width / 65)
+        if (greenBest < threshold || orangeBest < threshold || greenY < 0 || orangeY <= greenY) {
+            return Result(false, 0, "Не удалось уверенно найти обе целевые полосы поля")
+        }
+
+        fun horizontalBounds(centerY: Int, predicate: (Int) -> Boolean): Pair<Int, Int> {
+            var left = width; var right = -1
+            for (y in max(0, centerY - 6)..min(height - 1, centerY + 6)) {
+                for (x in 0 until width step 2) if (predicate(rgb(x, y))) {
+                    left = min(left, x); right = max(right, x)
+                }
+            }
+            return left to right
+        }
+        val gb = horizontalBounds(greenY) { green(it) }
+        val ob = horizontalBounds(orangeY) { orange(it) }
+        val left = max(gb.first, ob.first)
+        val right = min(gb.second, ob.second)
+        if (right <= left || right - left < width / 3) {
+            return Result(false, 0, "Цветные полосы найдены, но границы поля не подтверждены")
+        }
+        val top = greenY
+        val bottom = orangeY
+        val cellWidth = (right - left).toFloat() / 9f
+        val cellHeight = (bottom - top).toFloat() / 8f
+        if (cellHeight < 12f || cellWidth < 12f || cellHeight / cellWidth !in 0.55f..1.8f) {
+            return Result(false, 0, "Геометрия поля не похожа на сетку 9×9")
+        }
+        val centersX = (0..8).map { (left + (it + 0.5f) * cellWidth).toInt() }
+        val centersY = (0..8).map { (top + it * cellHeight).toInt() }
+
+        val myMarkers = mutableListOf<Marker>()
+        val opponentMarkers = mutableListOf<Marker>()
+        for (row in 0..8) for (col in 0..8) {
+            var tealCount = 0; var goldCount = 0
+            val radiusX = max(5, (cellWidth * 0.28f).toInt())
+            val radiusY = max(5, (cellHeight * 0.28f).toInt())
+            for (dy in -4..4) for (dx in -4..4) {
+                if (dx * dx + dy * dy !in 5..16) continue
+                val x = centersX[col] + dx * radiusX / 4
+                val y = centersY[row] + dy * radiusY / 4
+                val c = rgb(x, y)
+                if (teal(c)) tealCount++
+                if (gold(c)) goldCount++
+            }
+            if (tealCount >= 7 && tealCount > goldCount * 1.25) myMarkers += Marker(Cell(row, col), tealCount)
+            if (goldCount >= 7 && goldCount > tealCount * 1.25) opponentMarkers += Marker(Cell(row, col), goldCount)
+        }
+
+        val detectedWalls = mutableSetOf<Wall>()
+        for (row in 0..7) for (col in 0..7) {
+            var horizontalWood = 0; var horizontalSamples = 0
+            val boundaryY = ((centersY[row] + centersY[row + 1]) / 2f).toInt()
+            for (x in centersX[col]..centersX[col + 2] step 2) for (dy in -3..3 step 3) {
+                horizontalSamples++
+                if (wood(rgb(x, boundaryY + dy))) horizontalWood++
+            }
+            if (horizontalSamples > 0 && horizontalWood.toFloat() / horizontalSamples > 0.34f) {
+                detectedWalls += Wall(row, col, WallOrientation.HORIZONTAL)
+            }
+
+            var verticalWood = 0; var verticalSamples = 0
+            val boundaryX = ((centersX[col] + centersX[col + 1]) / 2f).toInt()
+            for (y in centersY[row]..centersY[row + 2] step 2) for (dx in -3..3 step 3) {
+                verticalSamples++
+                if (wood(rgb(boundaryX + dx, y))) verticalWood++
+            }
+            if (verticalSamples > 0 && verticalWood.toFloat() / verticalSamples > 0.34f) {
+                detectedWalls += Wall(row, col, WallOrientation.VERTICAL)
+            }
+        }
+
+        val confidence = min(96, 55 + min(greenBest, orangeBest) * 100 / max(1, width) / 2)
+        val details = "Сетка 9×9 локализована; найдено стен: ${detectedWalls.size}; бирюзовых маркеров: ${myMarkers.size}; золотых: ${opponentMarkers.size}"
+        return Result(true, confidence, details, myMarkers, opponentMarkers, detectedWalls)
     }
 }
