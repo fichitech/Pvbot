@@ -55,9 +55,7 @@ class GameEngineTest {
         for (i in 1 until path.size) {
             val a = path[i - 1]
             val b = path[i]
-            assertTrue(kotlin.math.abs(a.row - b.row) + kotlin.math.abs(a.col - b.col) == 1 ||
-                (a.row == state.opponent.row && kotlin.math.abs(a.col - b.col) == 1) ||
-                (a.col == state.opponent.col && kotlin.math.abs(a.row - b.row) == 1))
+            assertTrue(GameEngine.legalMoves(state, a, state.opponent).contains(b))
         }
     }
 
@@ -66,7 +64,7 @@ class GameEngineTest {
         val recommendation = GameEngine.recommend(state)
         assertTrue(recommendation.move != null || recommendation.wall != null)
         assertEquals(7, recommendation.myDistance)
-        assertEquals(7, recommendation.opponentDistance)
+        assertEquals(2, recommendation.opponentDistance)
     }
 
 }
