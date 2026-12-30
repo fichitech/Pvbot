@@ -268,9 +268,11 @@ object ScreenAnalyzer {
         // highlights. Unlike the legacy detector (kept for vertical walls),
         // require a compact gold cluster very close to the expected endpoint.
         fun hasCompactHorizontalNail(cx: Int, cy: Int): Boolean {
-            val searchAlong = max(2, (cellWidth * 0.025f).toInt())
-            val searchAcross = max(2, (cellHeight * 0.025f).toInt())
-            val radius = max(2, (min(cellWidth, cellHeight) * 0.035f).toInt())
+            // Slightly wider than the previous ultra-tight window: real nail
+            // heads shift by a few pixels under scaling and board highlights.
+            val searchAlong = max(2, (cellWidth * 0.04f).toInt())
+            val searchAcross = max(2, (cellHeight * 0.04f).toInt())
+            val radius = max(2, (min(cellWidth, cellHeight) * 0.04f).toInt())
             for (oy in -searchAcross..searchAcross step 2) {
                 for (ox in -searchAlong..searchAlong step 2) {
                     var hits = 0
@@ -283,13 +285,15 @@ object ScreenAnalyzer {
                     }
                     // A fastener must form a dense, compact patch, not a few
                     // unrelated amber pixels scattered across a wide search area.
-                    if (hits >= max(5, samples / 3)) return true
+                    if (hits >= max(5, samples / 4)) return true
                 }
             }
             return false
         }
         val hBand = max(4, min(10, (cellHeight * 0.09f).toInt()))
-        val hStripeBand = max(2, min(5, (cellHeight * 0.035f).toInt()))
+        // Moderate stripe: wide enough for genuine planks under scaling,
+        // but still much narrower than the full stone-joint search band.
+        val hStripeBand = max(3, min(7, (cellHeight * 0.06f).toInt()))
         val vBand = max(4, min(10, (cellWidth * 0.09f).toInt()))
         val xStep = max(2, (cellWidth / 48f).toInt())
         val yStep = max(2, (cellHeight / 48f).toInt())
@@ -336,8 +340,8 @@ object ScreenAnalyzer {
                 if (wood(rgb(hMid + dx, boundaryY))) { hCenterHit = true; break }
             }
             val hOcclusionSupported = hCenterHit &&
-                ((hLeftNail && hLeftCoverage >= 0.82f) ||
-                 (hRightNail && hRightCoverage >= 0.82f))
+                ((hLeftNail && hLeftCoverage >= 0.72f) ||
+                 (hRightNail && hRightCoverage >= 0.72f))
             if ((hNails && hCoverage >= 0.58f) || hOcclusionSupported) {
                 detectedWalls += Wall(row, col, WallOrientation.HORIZONTAL)
             }
@@ -384,20 +388,38 @@ object ScreenAnalyzer {
             }
         }
 
-        // The bottom yellow start-zone border can resemble a sequence of
-        // wooden wall segments. Merge touching/overlapping two-cell candidates
-        // (including candidates at columns 0,2,4,6); a near-full-width run is
-        // the decorative border, not four legal independent walls.
-        val bottomEdgeWalls = detectedWalls
-            .filter { it.row == 7 && it.orientation == WallOrientation.HORIZONTAL }
-            .sortedBy { it.col }
-        if (bottomEdgeWalls.size >= 3) {
-            val coveredFrom = bottomEdgeWalls.first().col
-            val coveredTo = bottomEdgeWalls.maxOf { it.col + 1 }
-            if (coveredTo - coveredFrom >= 7) {
-                detectedWalls.removeAll(bottomEdgeWalls.toSet())
+        // The yellow start-zone strip sits immediately below the last
+        // horizontal wall boundary. Its warm glow can look like wood/gold.
+        // Reject only row-7 candidates whose lower-side samples are dominated
+        // by the orange goal strip and which lack a continuous wooden body.
+        // Real wooden planks remain eligible even at the bottom boundary.
+        val bottomDecorativeWalls = detectedWalls.filter { wall ->
+            if (wall.row != 7 || wall.orientation != WallOrientation.HORIZONTAL) {
+                false
+            } else {
+                val y = ((centersY[7] + centersY[8]) / 2f).toInt()
+                val x0 = (centersX[wall.col] - cellWidth * 0.37f).toInt()
+                val x1 = (centersX[wall.col + 1] + cellWidth * 0.37f).toInt()
+                val lowerY = (y + cellHeight * 0.10f).toInt()
+                var orangeHits = 0
+                var woodHits = 0
+                var samples = 0
+                val step = max(2, (cellWidth / 32f).toInt())
+                for (x in x0..x1 step step) {
+                    samples++
+                    if (orange(rgb(x, lowerY))) orangeHits++
+                    var plankHit = false
+                    for (dy in -hStripeBand..hStripeBand step 2) {
+                        if (wood(rgb(x, y + dy))) { plankHit = true; break }
+                    }
+                    if (plankHit) woodHits++
+                }
+                samples > 0 &&
+                    orangeHits.toFloat() / samples >= 0.35f &&
+                    woodHits.toFloat() / samples < 0.25f
             }
         }
+        detectedWalls.removeAll(bottomDecorativeWalls)
 
         // A wall always occupies two consecutive cell segments. Therefore,
         // two same-orientation candidates on the same boundary cannot have
