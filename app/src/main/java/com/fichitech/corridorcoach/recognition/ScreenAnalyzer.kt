@@ -274,19 +274,44 @@ object ScreenAnalyzer {
             val hEnd = (centersX[col + 1] + cellWidth * 0.42f).toInt()
             val hNails = hasNail(hStart, boundaryY, true) &&
                 hasNail(hEnd, boundaryY, true)
-            var hCovered = 0
-            var hTotal = 0
+            // Measure the two halves independently. A crossing plank, glare or
+            // another overlay may hide one half, so a confirmed center plus
+            // one visible half must be enough to reconstruct the fixed 2-cell
+            // contour. Keep the two-nail/full-coverage baseline unchanged.
+            var hCoveredLeft = 0
+            var hCoveredRight = 0
+            var hTotalLeft = 0
+            var hTotalRight = 0
+            val hMid = (hStart + hEnd) / 2
             val hInset = (cellWidth * 0.13f).toInt()
             for (x in (hStart + hInset)..(hEnd - hInset) step xStep) {
-                hTotal++
                 var hit = false
                 for (dy in -hBand..hBand step 2) {
                     if (wood(rgb(x, boundaryY + dy))) { hit = true; break }
                 }
-                if (hit) hCovered++
+                if (x <= hMid) {
+                    hTotalLeft++
+                    if (hit) hCoveredLeft++
+                } else {
+                    hTotalRight++
+                    if (hit) hCoveredRight++
+                }
             }
-            val hCoverage = if (hTotal > 0) hCovered.toFloat() / hTotal else 0f
-            if ((hNails && hCoverage >= 0.48f) || hCoverage >= 0.82f) {
+            val hLeftCoverage = if (hTotalLeft > 0) hCoveredLeft.toFloat() / hTotalLeft else 0f
+            val hRightCoverage = if (hTotalRight > 0) hCoveredRight.toFloat() / hTotalRight else 0f
+            val hCoverage = (hCoveredLeft + hCoveredRight).toFloat() /
+                max(1, hTotalLeft + hTotalRight)
+            val hLeftNail = hasNail(hStart, boundaryY, true)
+            val hRightNail = hasNail(hEnd, boundaryY, true)
+            var hCenterHit = false
+            for (dx in -hBand..hBand step 2) {
+                if (wood(rgb(hMid + dx, boundaryY))) { hCenterHit = true; break }
+            }
+            val hOcclusionSupported = hCenterHit &&
+                ((hLeftNail && hLeftCoverage >= 0.68f) ||
+                 (hRightNail && hRightCoverage >= 0.68f))
+            if ((hNails && hCoverage >= 0.48f) || hCoverage >= 0.82f ||
+                hOcclusionSupported) {
                 detectedWalls += Wall(row, col, WallOrientation.HORIZONTAL)
             }
 
@@ -295,19 +320,40 @@ object ScreenAnalyzer {
             val vEnd = (centersY[row + 1] + cellHeight * 0.42f).toInt()
             val vNails = hasNail(boundaryX, vStart, false) &&
                 hasNail(boundaryX, vEnd, false)
-            var vCovered = 0
-            var vTotal = 0
+            var vCoveredTop = 0
+            var vCoveredBottom = 0
+            var vTotalTop = 0
+            var vTotalBottom = 0
+            val vMid = (vStart + vEnd) / 2
             val vInset = (cellHeight * 0.13f).toInt()
             for (y in (vStart + vInset)..(vEnd - vInset) step yStep) {
-                vTotal++
                 var hit = false
                 for (dx in -vBand..vBand step 2) {
                     if (wood(rgb(boundaryX + dx, y))) { hit = true; break }
                 }
-                if (hit) vCovered++
+                if (y <= vMid) {
+                    vTotalTop++
+                    if (hit) vCoveredTop++
+                } else {
+                    vTotalBottom++
+                    if (hit) vCoveredBottom++
+                }
             }
-            val vCoverage = if (vTotal > 0) vCovered.toFloat() / vTotal else 0f
-            if ((vNails && vCoverage >= 0.48f) || vCoverage >= 0.82f) {
+            val vTopCoverage = if (vTotalTop > 0) vCoveredTop.toFloat() / vTotalTop else 0f
+            val vBottomCoverage = if (vTotalBottom > 0) vCoveredBottom.toFloat() / vTotalBottom else 0f
+            val vCoverage = (vCoveredTop + vCoveredBottom).toFloat() /
+                max(1, vTotalTop + vTotalBottom)
+            val vTopNail = hasNail(boundaryX, vStart, false)
+            val vBottomNail = hasNail(boundaryX, vEnd, false)
+            var vCenterHit = false
+            for (dy in -vBand..vBand step 2) {
+                if (wood(rgb(boundaryX, vMid + dy))) { vCenterHit = true; break }
+            }
+            val vOcclusionSupported = vCenterHit &&
+                ((vTopNail && vTopCoverage >= 0.68f) ||
+                 (vBottomNail && vBottomCoverage >= 0.68f))
+            if ((vNails && vCoverage >= 0.48f) || vCoverage >= 0.82f ||
+                vOcclusionSupported) {
                 detectedWalls += Wall(row, col, WallOrientation.VERTICAL)
             }
         }
