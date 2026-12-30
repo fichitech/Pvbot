@@ -310,8 +310,7 @@ object ScreenAnalyzer {
             val hOcclusionSupported = hCenterHit &&
                 ((hLeftNail && hLeftCoverage >= 0.68f) ||
                  (hRightNail && hRightCoverage >= 0.68f))
-            if ((hNails && hCoverage >= 0.48f) || hCoverage >= 0.82f ||
-                hOcclusionSupported) {
+            if ((hNails && hCoverage >= 0.48f) || hOcclusionSupported) {
                 detectedWalls += Wall(row, col, WallOrientation.HORIZONTAL)
             }
 
@@ -352,8 +351,7 @@ object ScreenAnalyzer {
             val vOcclusionSupported = vCenterHit &&
                 ((vTopNail && vTopCoverage >= 0.68f) ||
                  (vBottomNail && vBottomCoverage >= 0.68f))
-            if ((vNails && vCoverage >= 0.48f) || vCoverage >= 0.82f ||
-                vOcclusionSupported) {
+            if ((vNails && vCoverage >= 0.48f) || vOcclusionSupported) {
                 detectedWalls += Wall(row, col, WallOrientation.VERTICAL)
             }
         }
