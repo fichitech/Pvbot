@@ -71,24 +71,39 @@ object GameEngine {
         return result.distinct()
     }
 
-    fun distance(state: GameState, start: Cell, goalRow: Int): Int {
-        if (!inside(start)) return Int.MAX_VALUE
-        val queue = ArrayDeque<Pair<Cell, Int>>()
-        val seen = HashSet<Cell>()
-        queue.add(start to 0); seen.add(start)
+    // Shortest legal pawn route. The opposing pawn is part of the board state:
+    // it may be jumped over, including a side-step when the straight jump is blocked.
+    fun shortestPath(state: GameState, start: Cell, goalRow: Int, other: Cell? = null): List<Cell> {
+        if (!inside(start)) return emptyList()
+        val queue = ArrayDeque<Cell>()
+        val previous = HashMap<Cell, Cell?>()
+        queue.add(start); previous[start] = null
+        var goal: Cell? = null
         while (queue.isNotEmpty()) {
-            val (cur, dist) = queue.removeFirst()
-            if (cur.row == goalRow) return dist
-            for (next in listOf(
-                Cell(cur.row - 1, cur.col), Cell(cur.row + 1, cur.col),
-                Cell(cur.row, cur.col - 1), Cell(cur.row, cur.col + 1)
-            )) {
-                if (inside(next) && next !in seen && !blocked(cur, next, state.walls)) {
-                    seen.add(next); queue.add(next to dist + 1)
-                }
+            val cur = queue.removeFirst()
+            if (cur.row == goalRow) { goal = cur; break }
+            val moves = if (other != null) legalMoves(state, cur, other) else {
+                listOf(Cell(cur.row - 1, cur.col), Cell(cur.row + 1, cur.col),
+                    Cell(cur.row, cur.col - 1), Cell(cur.row, cur.col + 1))
+                    .filter { inside(it) && !blocked(cur, it, state.walls) }
+            }
+            for (next in moves) if (next !in previous) {
+                previous[next] = cur
+                queue.add(next)
             }
         }
-        return Int.MAX_VALUE
+        var cur = goal ?: return emptyList()
+        val path = mutableListOf<Cell>()
+        while (true) {
+            path.add(cur)
+            cur = previous[cur] ?: break
+        }
+        return path.asReversed()
+    }
+
+    fun distance(state: GameState, start: Cell, goalRow: Int, other: Cell? = null): Int {
+        val path = shortestPath(state, start, goalRow, other)
+        return if (path.isEmpty()) Int.MAX_VALUE else path.size - 1
     }
 
     private fun overlaps(a: Wall, b: Wall): Boolean {
@@ -106,8 +121,8 @@ object GameEngine {
         if (wall.row !in 0..7 || wall.col !in 0..7) return false
         if (state.walls.any { overlaps(it, wall) }) return false
         val next = state.copy(walls = state.walls + wall)
-        return distance(next, state.me, state.myGoalRow) < Int.MAX_VALUE &&
-            distance(next, state.opponent, state.opponentGoalRow) < Int.MAX_VALUE
+        return distance(next, state.me, state.myGoalRow, state.opponent) < Int.MAX_VALUE &&
+            distance(next, state.opponent, state.opponentGoalRow, state.me) < Int.MAX_VALUE
     }
 
     private fun opponentReplyPenalty(afterOurWall: GameState, myDistance: Int, opponentDistance: Int): Int {
@@ -117,8 +132,8 @@ object GameEngine {
             val reply = Wall(row, col, orientation)
             if (!legalWall(afterOurWall, reply)) continue
             val response = afterOurWall.copy(walls = afterOurWall.walls + reply)
-            val myAfterReply = distance(response, response.me, response.myGoalRow)
-            val opponentAfterReply = distance(response, response.opponent, response.opponentGoalRow)
+            val myAfterReply = distance(response, response.me, response.myGoalRow, response.opponent)
+            val opponentAfterReply = distance(response, response.opponent, response.opponentGoalRow, response.me)
             val delayToMe = myAfterReply - myDistance
             val delayToOpponent = opponentAfterReply - opponentDistance
             val score = delayToMe * 4 - delayToOpponent * 3
@@ -128,10 +143,10 @@ object GameEngine {
     }
 
     fun recommend(state: GameState): Recommendation {
-        val myDistance = distance(state, state.me, state.myGoalRow)
-        val opponentDistance = distance(state, state.opponent, state.opponentGoalRow)
+        val myDistance = distance(state, state.me, state.myGoalRow, state.opponent)
+        val opponentDistance = distance(state, state.opponent, state.opponentGoalRow, state.me)
         val moves = legalMoves(state, state.me, state.opponent)
-        val bestMove = moves.minByOrNull { distance(state, it, state.myGoalRow) }
+        val bestMove = moves.minByOrNull { distance(state, it, state.myGoalRow, state.opponent) }
 
         data class Candidate(val wall: Wall, val immediateScore: Int, val after: GameState, val mine: Int, val theirs: Int)
         val candidates = mutableListOf<Candidate>()
@@ -140,8 +155,8 @@ object GameEngine {
                 val wall = Wall(row, col, orientation)
                 if (!legalWall(state, wall)) continue
                 val after = state.copy(walls = state.walls + wall, myWallsLeft = state.myWallsLeft - 1)
-                val mine = distance(after, state.me, state.myGoalRow)
-                val theirs = distance(after, state.opponent, state.opponentGoalRow)
+                val mine = distance(after, state.me, state.myGoalRow, state.opponent)
+                val theirs = distance(after, state.opponent, state.opponentGoalRow, state.me)
                 val score = (theirs - opponentDistance) * 4 - (mine - myDistance) * 5
                 candidates += Candidate(wall, score, after, mine, theirs)
             }
@@ -153,7 +168,10 @@ object GameEngine {
         var bestWallScore = Int.MIN_VALUE
         val shortlist = candidates.sortedByDescending { it.immediateScore }.take(8)
         for (candidate in shortlist) {
-            val replyPenalty = opponentReplyPenalty(candidate.after, candidate.mine, candidate.theirs)
+            val rawReplyPenalty = opponentReplyPenalty(candidate.after, candidate.mine, candidate.theirs)
+            // A possible future reply should temper a wall, not erase every
+            // useful immediate block. Keep at least half of its proven value.
+            val replyPenalty = rawReplyPenalty.coerceAtMost(maxOf(0, candidate.immediateScore / 2))
             val adjustedScore = candidate.immediateScore - replyPenalty
             if (adjustedScore > bestWallScore) {
                 bestWallScore = adjustedScore
@@ -161,8 +179,11 @@ object GameEngine {
             }
         }
 
-        val shouldPlaceWall = bestWall != null && bestWallScore > 0 &&
-            (opponentDistance <= myDistance + 2 || bestWallScore >= 4)
+        // Recommend a wall when it creates a real route advantage and the
+        // opponent is close enough for that delay to matter. The best legal
+        // move remains the fallback when no wall improves the race.
+        val shouldPlaceWall = bestWall != null && bestWallScore >= 2 &&
+            (opponentDistance <= myDistance + 3 || bestWallScore >= 6)
         return if (shouldPlaceWall) {
             Recommendation(null, bestWall, myDistance, opponentDistance, bestWallScore,
                 "Поставь стену: проверен ответ соперника следующей стеной, твой путь остаётся открытым.")
