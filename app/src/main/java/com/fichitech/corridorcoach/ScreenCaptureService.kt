@@ -266,12 +266,35 @@ private class AdviceOverlayView(context:Context):View(context) {
                 canvas.drawLine(x,top+(wall.row-0.5f)*ch,x,top+(wall.row+1.5f)*ch,paint)
             }
         }
-        // Detected walls are gray. Add a faint pink dot at the geometric
-        // center of every two-cell plank so the user can verify localization.
+        // Draw only the perimeter of each detected two-cell plank. The
+        // transparent interior leaves the board visible; the contour follows
+        // the exact grid slot returned by ScreenAnalyzer rather than painting
+        // an entire cell or a broad gray bar.
         h.walls.forEach { wall ->
-            drawWall(wall,Color.rgb(205,210,220),9f)
             val centerX = left + (wall.col + 1f) * cw
             val centerY = top + (wall.row + 0.5f) * ch
+            val halfLength: Float
+            val halfThickness: Float
+            val bounds: RectF
+            if (wall.orientation == com.fichitech.corridorcoach.engine.WallOrientation.HORIZONTAL) {
+                halfLength = cw * 0.88f
+                halfThickness = maxOf(2.5f, ch * 0.085f)
+                bounds = RectF(centerX - halfLength, centerY - halfThickness,
+                    centerX + halfLength, centerY + halfThickness)
+            } else {
+                halfLength = ch * 0.88f
+                halfThickness = maxOf(2.5f, cw * 0.085f)
+                bounds = RectF(centerX - halfThickness, centerY - halfLength,
+                    centerX + halfThickness, centerY + halfLength)
+            }
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = maxOf(2f, minOf(cw, ch) * 0.035f)
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.color = Color.rgb(205, 210, 220)
+            canvas.drawRoundRect(bounds, minOf(cw, ch) * 0.045f,
+                minOf(cw, ch) * 0.045f, paint)
+
+            // Keep the subtle center marker to make wall localization easy to verify.
             paint.style = Paint.Style.FILL
             paint.color = Color.argb(105, 255, 80, 170)
             canvas.drawCircle(centerX, centerY, minOf(cw, ch) * 0.055f, paint)
