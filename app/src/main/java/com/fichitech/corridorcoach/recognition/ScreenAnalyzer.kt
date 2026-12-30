@@ -264,7 +264,32 @@ object ScreenAnalyzer {
             }
             return false
         }
+        // Horizontal plank fasteners are easy to confuse with warm stone
+        // highlights. Unlike the legacy detector (kept for vertical walls),
+        // require a compact gold cluster very close to the expected endpoint.
+        fun hasCompactHorizontalNail(cx: Int, cy: Int): Boolean {
+            val searchAlong = max(2, (cellWidth * 0.025f).toInt())
+            val searchAcross = max(2, (cellHeight * 0.025f).toInt())
+            val radius = max(2, (min(cellWidth, cellHeight) * 0.035f).toInt())
+            for (oy in -searchAcross..searchAcross step 2) {
+                for (ox in -searchAlong..searchAlong step 2) {
+                    var hits = 0
+                    var samples = 0
+                    for (dy in -radius..radius) for (dx in -radius..radius) {
+                        if (dx * dx + dy * dy <= radius * radius) {
+                            samples++
+                            if (nailHead(rgb(cx + ox + dx, cy + oy + dy))) hits++
+                        }
+                    }
+                    // A fastener must form a dense, compact patch, not a few
+                    // unrelated amber pixels scattered across a wide search area.
+                    if (hits >= max(5, samples / 3)) return true
+                }
+            }
+            return false
+        }
         val hBand = max(4, min(10, (cellHeight * 0.09f).toInt()))
+        val hStripeBand = max(2, min(5, (cellHeight * 0.035f).toInt()))
         val vBand = max(4, min(10, (cellWidth * 0.09f).toInt()))
         val xStep = max(2, (cellWidth / 48f).toInt())
         val yStep = max(2, (cellHeight / 48f).toInt())
@@ -272,8 +297,8 @@ object ScreenAnalyzer {
             val boundaryY = ((centersY[row] + centersY[row + 1]) / 2f).toInt()
             val hStart = (centersX[col] - cellWidth * 0.42f).toInt()
             val hEnd = (centersX[col + 1] + cellWidth * 0.42f).toInt()
-            val hNails = hasNail(hStart, boundaryY, true) &&
-                hasNail(hEnd, boundaryY, true)
+            val hNails = hasCompactHorizontalNail(hStart, boundaryY) &&
+                hasCompactHorizontalNail(hEnd, boundaryY)
             // Measure the two halves independently. A crossing plank, glare or
             // another overlay may hide one half, so a confirmed center plus
             // one visible half must be enough to reconstruct the fixed 2-cell
@@ -286,7 +311,10 @@ object ScreenAnalyzer {
             val hInset = (cellWidth * 0.13f).toInt()
             for (x in (hStart + hInset)..(hEnd - hInset) step xStep) {
                 var hit = false
-                for (dy in -hBand..hBand step 2) {
+                // Keep horizontal evidence on the plank's narrow center stripe.
+                // Searching the whole cell boundary band picked up stone cracks
+                // and highlights several pixels away from the actual wooden body.
+                for (dy in -hStripeBand..hStripeBand step 2) {
                     if (wood(rgb(x, boundaryY + dy))) { hit = true; break }
                 }
                 if (x <= hMid) {
@@ -301,10 +329,10 @@ object ScreenAnalyzer {
             val hRightCoverage = if (hTotalRight > 0) hCoveredRight.toFloat() / hTotalRight else 0f
             val hCoverage = (hCoveredLeft + hCoveredRight).toFloat() /
                 max(1, hTotalLeft + hTotalRight)
-            val hLeftNail = hasNail(hStart, boundaryY, true)
-            val hRightNail = hasNail(hEnd, boundaryY, true)
+            val hLeftNail = hasCompactHorizontalNail(hStart, boundaryY)
+            val hRightNail = hasCompactHorizontalNail(hEnd, boundaryY)
             var hCenterHit = false
-            for (dx in -hBand..hBand step 2) {
+            for (dx in -hStripeBand..hStripeBand step 2) {
                 if (wood(rgb(hMid + dx, boundaryY))) { hCenterHit = true; break }
             }
             val hOcclusionSupported = hCenterHit &&
