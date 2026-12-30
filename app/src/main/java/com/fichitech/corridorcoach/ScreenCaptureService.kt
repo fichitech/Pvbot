@@ -277,12 +277,12 @@ private class AdviceOverlayView(context:Context):View(context) {
             val halfThickness: Float
             val bounds: RectF
             if (wall.orientation == com.fichitech.corridorcoach.engine.WallOrientation.HORIZONTAL) {
-                halfLength = cw * 0.88f
+                halfLength = cw * 1.0f
                 halfThickness = maxOf(2.5f, ch * 0.085f)
                 bounds = RectF(centerX - halfLength, centerY - halfThickness,
                     centerX + halfLength, centerY + halfThickness)
             } else {
-                halfLength = ch * 0.88f
+                halfLength = ch * 1.0f
                 halfThickness = maxOf(2.5f, cw * 0.085f)
                 bounds = RectF(centerX - halfThickness, centerY - halfLength,
                     centerX + halfThickness, centerY + halfLength)
