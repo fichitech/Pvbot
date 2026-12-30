@@ -308,9 +308,9 @@ object ScreenAnalyzer {
                 if (wood(rgb(hMid + dx, boundaryY))) { hCenterHit = true; break }
             }
             val hOcclusionSupported = hCenterHit &&
-                ((hLeftNail && hLeftCoverage >= 0.68f) ||
-                 (hRightNail && hRightCoverage >= 0.68f))
-            if ((hNails && hCoverage >= 0.48f) || hOcclusionSupported) {
+                ((hLeftNail && hLeftCoverage >= 0.82f) ||
+                 (hRightNail && hRightCoverage >= 0.82f))
+            if ((hNails && hCoverage >= 0.58f) || hOcclusionSupported) {
                 detectedWalls += Wall(row, col, WallOrientation.HORIZONTAL)
             }
 
