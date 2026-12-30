@@ -399,8 +399,11 @@ object ScreenAnalyzer {
             }
         }
 
-        // Allow distinct plank centers one cell apart along the same line.
-        // Suppress only duplicate candidates at the exact same center.
+        // A wall always occupies two consecutive cell segments. Therefore,
+        // two same-orientation candidates on the same boundary cannot have
+        // centers one cell apart: their spans would overlap. A distance of
+        // two cells is valid (the planks meet end-to-end). Perpendicular
+        // walls are intentionally not compared here because crossings are legal.
         val spacedWalls = mutableSetOf<Wall>()
         for (candidate in detectedWalls.sortedWith(
             compareBy<Wall>({ it.orientation.ordinal }, { it.row }, { it.col })
@@ -408,9 +411,9 @@ object ScreenAnalyzer {
             val conflicts = spacedWalls.any { accepted ->
                 accepted.orientation == candidate.orientation &&
                     if (candidate.orientation == WallOrientation.HORIZONTAL) {
-                        accepted.row == candidate.row && kotlin.math.abs(accepted.col - candidate.col) < 1
+                        accepted.row == candidate.row && kotlin.math.abs(accepted.col - candidate.col) < 2
                     } else {
-                        accepted.col == candidate.col && kotlin.math.abs(accepted.row - candidate.row) < 1
+                        accepted.col == candidate.col && kotlin.math.abs(accepted.row - candidate.row) < 2
                     }
             }
             if (!conflicts) spacedWalls.add(candidate)
